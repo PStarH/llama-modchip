@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "release_version": "3.2.3",
+  "release_tag": "v3.2.3",
+  "patch_file": "patches/llama-modchip-v3.2.patch",
+  "patch_sha256": "f08eacd61c71cc49d551f83cea632ba7e0bbc443ba68f3665d60d510e3017081",
+  "upstream_llama_cpp": {
+    "commit": "46eb1742d",
+    "build_number": 12604
+  },
+  "abi_enums": {
+    "41": {
+      "c_name": "GGML_TYPE_Q1_0",
+      "py_name": "q1_0"
+    },
+    "42": {
+      "c_name": "GGML_TYPE_Q2_0",
+      "py_name": "q2_0"
+    },
+    "43": {
+      "c_name": "GGML_TYPE_F8_E4M3",
+      "py_name": "f8_e4m3"
+    },
+    "44": {
+      "c_name": "GGML_TYPE_FRACTAL_64",
+      "py_name": "fractal_64"
+    },
+    "45": {
+      "c_name": "GGML_TYPE_VQ3_64",
+      "py_name": "vq3_64"
+    }
+  },
+  "rc_synced_headers": [
+    "rc_arbiter_l1.h",
+    "rc_predictor.h",
+    "rc_routecrack2.h",
+    "rc_stockfish.h",
+    "rc_trie_v2.h",
+    "tools/server/rc_harp_radix.h"
+  ],
+  "paper": {
+    "tex": "paper/main.tex",
+    "pdf": "paper/llama-modchip-paper.pdf",
+    "tarball": "paper/arxiv-submission.tar.gz",
+    "required_version_string": "v3.2.3",
+    "required_sections": [
+      "RouteCrack 2.0",
+      "Qwen3.8",
+      "GGML_TYPE_FRACTAL_64",
+      "GGML_TYPE_VQ3_64"
+    ],
+    "min_figures": 3
+  },
+  "mirrors": {
+    "github_release_base": "https://github.com/synchopate/llama-modchip/releases/download/v3.2.3",
+    "hf_binary_fallback_base": "https://huggingface.co/Synchopate/Qwen3.8-Flash-Next-MaxQ-64GB-GGUF/resolve/main"
+  },
+  "artifacts": {
+    "llama-server-modchip-linux-x86_64-avx512": "aeeb56c5a1f8ed89eeff8c3a69c52fd14829c6fcb2ea5eb2afac5a6914d93d17",
+    "llama-server-modchip-linux-x86_64-avx2": "bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f",
+    "llama-server-modchip-linux-x86_64": "bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f",
+    "llama-cli-modchip-linux-x86_64-avx512": "6372b24d8f37c68d6d22c09c8451ee7cba340f1ad708898a393852cbb6096c0d",
+    "llama-cli-modchip-linux-x86_64-avx2": "2bd12b31c0586cbee925d626f3a589fa75a35101b6166d82509adb6b570fa6c2",
+    "llama-cli-modchip-linux-x86_64": "2bd12b31c0586cbee925d626f3a589fa75a35101b6166d82509adb6b570fa6c2",
+    "llama-bench-modchip-linux-x86_64-avx512": "a539c98dc605feafe285bb52a74d15adabfc2161aeebe3f4aa41cee8c5da463a",
+    "llama-bench-modchip-linux-x86_64-avx2": "fee354ef5d36db082204045573e80c776eaf82d471b6796dcd794c11c3a46049",
+    "llama-perplexity-modchip-linux-x86_64-avx512": "23d8b131ef3c2c96c0364438bb2127e3400a44b5b980456f9b1ff62c5081bd52",
+    "llama-perplexity-modchip-linux-x86_64-avx2": "dc73deb92f14f071b39d2e3f4f0d9ceacef2ae480034e8353eb6d52339ba6671",
+    "llama-quantize-modchip-linux-x86_64-avx512": "712d5be18ff0bdcdfe794c5b5c55ee0b163c4c6b1be2fd43fb2db60f7df41f57",
+    "llama-quantize-modchip-linux-x86_64-avx2": "3b26fee1cfc61437e3dc3ccc4bec8e80eb8a570234f861c99b79fe84d35f79e7"
+  },
+  "github_only_artifacts": {
+    "llama-modchip-v3.2.3-linux-x86_64.tar.gz": "3312f21e157d88b7e2b4571166ce37a3aedc3d0eb6aad9f34fef365fd638df72"
+  },
+  "benchmarks": [
+    {
+      "json": "benchmarks/results/qwen38_routecrack2_v31.json",
+      "docs": [
+        "README.md",
+        "RELEASE_NOTES.md",
+        "benchmarks/QUALITY_GATE_VQ3_64.md",
+        "paper/main.tex"
+      ],
+      "key_metrics": {
+        "configs.config1_pure_n1.aggregate_tok_per_s": 8.67,
+        "configs.config2b_v30_mtp_default.aggregate_tok_per_s": 13.94,
+        "configs.config3_routecrack2.aggregate_tok_per_s": 15.34
+      }
+    },
+    {
+      "json": "benchmarks/results/dsv4_routecrack2_v31.json",
+      "docs": [
+        "README.md",
+        "RELEASE_NOTES.md",
+        "benchmarks/QUALITY_GATE_VQ3_64.md",
+        "paper/main.tex",
+        "docs/DEEPSEEK_V4_OPTIMIZATIONS.md"
+      ],
+      "key_metrics": {
+        "configs.config1_pure_n1.aggregate_tok_per_s": 6.8,
+        "configs.config2_v30_ngram_map.aggregate_tok_per_s": 7.73,
+        "configs.config3_routecrack2.aggregate_tok_per_s": 7.79
+      }
+    },
+    {
+      "json": "benchmarks/results/nemotron_routecrack2_v31.json",
+      "docs": [
+        "README.md",
+        "RELEASE_NOTES.md",
+        "benchmarks/QUALITY_GATE_VQ3_64.md",
+        "paper/main.tex"
+      ],
+      "key_metrics": {
+        "configs.config1_pure_n1.aggregate_tok_per_s": 22.6,
+        "configs.config2_v30_ngram_map.aggregate_tok_per_s": 27.13,
+        "configs.config3_routecrack2.aggregate_tok_per_s": 28.2
+      }
+    },
+    {
+      "json": "benchmarks/results/inkling2_monza_v3_fuse_zen5_v321.json",
+      "docs": [
+        "README.md",
+        "RELEASE_NOTES.md",
+        "ARCHITECTURE.md",
+        "FAQ.md",
+        "paper/main.tex"
+      ],
+      "key_metrics": {
+        "configs.unfused_nta_off.pp512_tok_per_s": 92.98,
+        "configs.unfused_nta_off.tg128_tok_per_s": 10.4,
+        "configs.fused_nta_on.pp512_tok_per_s": 227.43,
+        "configs.fused_nta_on.tg128_tok_per_s": 13.29
+      }
+    },
+    {
+      "json": "benchmarks/results/inkling2_monza_v3_loopcd_v322.json",
+      "docs": [
+        "README.md",
+        "RELEASE_NOTES.md",
+        "ARCHITECTURE.md",
+        "FAQ.md",
+        "paper/main.tex"
+      ],
+      "key_metrics": {
+        "blind_mc_563.configs.base_R3.micro_pct": 68.21,
+        "blind_mc_563.configs.loopcd_logits_adaptive_w100_r0.micro_pct": 71.58,
+        "blind_mc_563.configs.placebo_negative_w_neg050_r0.micro_pct": 62.88,
+        "generation_safety_gate_60.configs.base_R3.total_pct": 91.67,
+        "generation_safety_gate_60.configs.loopcd_adaptive_w050_r0.total_pct": 93.33
+      }
+    }
+  ]
+}
