@@ -22,7 +22,7 @@
    - **Zero GGUF checkpoint changes** — all `v3.1.1`/`v3.2.2` Fleet GGUF SHA-256s remain 100% identical.
 5. **12 Rebuilt Static-`libgomp` Portable `GLIBC_2.30` Linux `x86_64` Binaries, Tarball & Patch (`v3.2.3` `SHA256SUMS`)**:
    - Built on `ubuntu:20.04` (`gcc-11/g++-11`, `GLIBC <= 2.30`, static `libgomp.a` + `libstdc++.a` + `libgcc.a`, `0` `%zmm` in `-avx2`, `0` `vdpbf16ps` in `-avx512`, `0` dynamic `libgomp`/`libstdc++`/`libssl` dependencies; runtime `AVX-VNNI` Inkling-2 FMV active inside `-avx2`):
-     - `3610e517f73d389b6fc467d1a4c52651402c67a0ef7d7fe875f1279e09b48d3e  llama-modchip-v3.2.patch`
+     - `f08eacd61c71cc49d551f83cea632ba7e0bbc443ba68f3665d60d510e3017081  llama-modchip-v3.2.patch`
      - `aeeb56c5a1f8ed89eeff8c3a69c52fd14829c6fcb2ea5eb2afac5a6914d93d17  llama-server-modchip-linux-x86_64-avx512`
      - `bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f  llama-server-modchip-linux-x86_64-avx2` *(and `llama-server-modchip-linux-x86_64`)*
      - `6372b24d8f37c68d6d22c09c8451ee7cba340f1ad708898a393852cbb6096c0d  llama-cli-modchip-linux-x86_64-avx512`
