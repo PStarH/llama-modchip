@@ -788,7 +788,7 @@ cmd_checksums() {
     echo "# Looped-MoE Reasoning — Inkling-2-Mini Monza-RS v3 (Apache 2.0)"
     printf '%s  %s\n' "$MONZA_V3_SHA256" "Inkling-2-Mini-Monza-RS-v3-Ultimate.gguf (15,398,405,888 B · monza · 100% std ggml)"
     echo "# Portable llama-modchip v3.2.3 Linux x86_64 Binaries, Tarball & Patch (GLIBC <= 2.30)"
-    printf '%s  %s\n' "f08eacd61c71cc49d551f83cea632ba7e0bbc443ba68f3665d60d510e3017081" "patches/llama-modchip-v3.2.patch"
+    printf '%s  %s\n' "2d4fcda8ca78e7dbdeebe89b24a028e66f47f06e12e034b7c9cf79b5d802a949" "patches/llama-modchip-v3.2.patch"
     printf '%s  %s\n' "aeeb56c5a1f8ed89eeff8c3a69c52fd14829c6fcb2ea5eb2afac5a6914d93d17" "llama-server-modchip-linux-x86_64-avx512"
     printf '%s  %s\n' "bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f" "llama-server-modchip-linux-x86_64-avx2 (and llama-server-modchip-linux-x86_64)"
     printf '%s  %s\n' "6372b24d8f37c68d6d22c09c8451ee7cba340f1ad708898a393852cbb6096c0d" "llama-cli-modchip-linux-x86_64-avx512"
