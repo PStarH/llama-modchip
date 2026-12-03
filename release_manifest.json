@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "release_version": "3.2.3",
-  "release_tag": "v3.2.3",
+  "release_version": "3.2.4",
+  "release_tag": "v3.2.4",
   "patch_file": "patches/llama-modchip-v3.2.patch",
   "patch_sha256": "2d4fcda8ca78e7dbdeebe89b24a028e66f47f06e12e034b7c9cf79b5d802a949",
   "upstream_llama_cpp": {
@@ -42,7 +42,7 @@
     "tex": "paper/main.tex",
     "pdf": "paper/llama-modchip-paper.pdf",
     "tarball": "paper/arxiv-submission.tar.gz",
-    "required_version_string": "v3.2.3",
+    "required_version_string": "v3.2.4",
     "required_sections": [
       "RouteCrack 2.0",
       "Qwen3.8",
@@ -52,25 +52,25 @@
     "min_figures": 3
   },
   "mirrors": {
-    "github_release_base": "https://github.com/synchopate/llama-modchip/releases/download/v3.2.3",
+    "github_release_base": "https://github.com/synchopate/llama-modchip/releases/download/v3.2.4",
     "hf_binary_fallback_base": "https://huggingface.co/Synchopate/Qwen3.8-Flash-Next-MaxQ-64GB-GGUF/resolve/main"
   },
   "artifacts": {
-    "llama-server-modchip-linux-x86_64-avx512": "aeeb56c5a1f8ed89eeff8c3a69c52fd14829c6fcb2ea5eb2afac5a6914d93d17",
-    "llama-server-modchip-linux-x86_64-avx2": "bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f",
-    "llama-server-modchip-linux-x86_64": "bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f",
-    "llama-cli-modchip-linux-x86_64-avx512": "6372b24d8f37c68d6d22c09c8451ee7cba340f1ad708898a393852cbb6096c0d",
-    "llama-cli-modchip-linux-x86_64-avx2": "2bd12b31c0586cbee925d626f3a589fa75a35101b6166d82509adb6b570fa6c2",
-    "llama-cli-modchip-linux-x86_64": "2bd12b31c0586cbee925d626f3a589fa75a35101b6166d82509adb6b570fa6c2",
-    "llama-bench-modchip-linux-x86_64-avx512": "a539c98dc605feafe285bb52a74d15adabfc2161aeebe3f4aa41cee8c5da463a",
-    "llama-bench-modchip-linux-x86_64-avx2": "fee354ef5d36db082204045573e80c776eaf82d471b6796dcd794c11c3a46049",
-    "llama-perplexity-modchip-linux-x86_64-avx512": "23d8b131ef3c2c96c0364438bb2127e3400a44b5b980456f9b1ff62c5081bd52",
-    "llama-perplexity-modchip-linux-x86_64-avx2": "dc73deb92f14f071b39d2e3f4f0d9ceacef2ae480034e8353eb6d52339ba6671",
-    "llama-quantize-modchip-linux-x86_64-avx512": "712d5be18ff0bdcdfe794c5b5c55ee0b163c4c6b1be2fd43fb2db60f7df41f57",
-    "llama-quantize-modchip-linux-x86_64-avx2": "3b26fee1cfc61437e3dc3ccc4bec8e80eb8a570234f861c99b79fe84d35f79e7"
+    "llama-server-modchip-linux-x86_64-avx512": "0bdd029b230539c49810ef330e44d8d9e3d294f0e7dad8ddff7122d7ca0dba70",
+    "llama-server-modchip-linux-x86_64-avx2": "3dfadf3856b6ac8d127e9da234251b729e6b136fbaf699daf92ba0b57de907f6",
+    "llama-server-modchip-linux-x86_64": "3dfadf3856b6ac8d127e9da234251b729e6b136fbaf699daf92ba0b57de907f6",
+    "llama-cli-modchip-linux-x86_64-avx512": "9b8882d9a2d06eb63c677f3134f1d867dda40868cf2ac9632cff5491f2b4d5b9",
+    "llama-cli-modchip-linux-x86_64-avx2": "d895739ad87927c02673dc9f467172c903c1bae2ec3b56b60e34aacdeea2fe3b",
+    "llama-cli-modchip-linux-x86_64": "d895739ad87927c02673dc9f467172c903c1bae2ec3b56b60e34aacdeea2fe3b",
+    "llama-bench-modchip-linux-x86_64-avx512": "cc12a5c421524d3677f4d013efa1ca97dc77568889c951fd716e295554583b34",
+    "llama-bench-modchip-linux-x86_64-avx2": "cda6e2f198723ba7b9f8163fae576b64fea90704c51be29215e4a43cc4b5c78c",
+    "llama-perplexity-modchip-linux-x86_64-avx512": "426ae9e60088c046a3176fb5adf1d7d2255c34caa56d101511ff4a341091328c",
+    "llama-perplexity-modchip-linux-x86_64-avx2": "50c788a617de28cd2233be89d54af6a8b4882ad9107d8669973171d5a6562920",
+    "llama-quantize-modchip-linux-x86_64-avx512": "e252d4b064ed55d9f0c216b36942955461bd7e183365fa8a4ab37c98a6d553da",
+    "llama-quantize-modchip-linux-x86_64-avx2": "1d11054ce7c8d381cc90d9847b75830aebe048abe63488754b4e19d5363d814b"
   },
   "github_only_artifacts": {
-    "llama-modchip-v3.2.3-linux-x86_64.tar.gz": "3312f21e157d88b7e2b4571166ce37a3aedc3d0eb6aad9f34fef365fd638df72"
+    "llama-modchip-v3.2.4-linux-x86_64.tar.gz": "0493cb900dce14a7c3d362e4d3424309ec356e1e7c8a182edcde5cb03f627d0e"
   },
   "benchmarks": [
     {

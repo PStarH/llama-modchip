@@ -1,6 +1,37 @@
-# Release Notes — `llama-modchip` (`v3.2.3`)
+# Release Notes — `llama-modchip` (`v3.2.4`)
 
 > **Quick Links:** [Overview (`README.md`)](README.md) · [LUT-VQ3-64 & MaxQ-v4 Quality Gate (`benchmarks/QUALITY_GATE_VQ3_64.md`)](benchmarks/QUALITY_GATE_VQ3_64.md) · [Technical Architecture (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [Windows Port & Hybrid Pack (`windows/README.md`)](windows/README.md) · [Fractal-MoE Quality Gate (`benchmarks/FRACTAL_MOE_QUALITY_GATE.md`)](benchmarks/FRACTAL_MOE_QUALITY_GATE.md) · [`RouteCrack 2.0` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Engineering FAQ (`FAQ.md`)](FAQ.md)
+
+---
+
+## `v3.2.4` — Non-AVX-512 & Opt-In AVX-512 FlashAttention / MoE Repack Acceleration (`PR #69`, `#70`, `#65`, `#71`) & Portable `GLIBC<=2.30` Binaries
+
+**Release Date:** December 2026  
+**Highlights:**
+1. **GQA-Batched FlashAttention Prefill & Decode (`ops.cpp`, `arch/x86/fa-avx2.h`, `common.h`, `ggml-cpu.c`, PR `#71` — Marco Bonaldo / `@aldonation-gif`)**:
+   - Adds GQA head-group batching (`GGML_FA_GQA_MAX = 4`) for both decode (`ggml_compute_forward_flash_attn_ext_f16_gqa_chunk`) and tiled prefill (`ggml_compute_forward_flash_attn_ext_tiled`), sharing K/V loads, dequantization, and causal mask rows in L1 across up to 4 query heads per KV head (`+13.3%` long-context decode at `d=4096` on non-AVX-512 AVX2).
+   - **Full AVX-512 Default Isolation + Opt-In Verification:** Active by default strictly on non-AVX-512 AVX2+FMA+F16C (`LLAMA_MODCHIP_GQA_FA=1`); AVX-512 / ARM / RISC-V / MSVC stay 100% untouched by default, with `LLAMA_MODCHIP_GQA_FA=2` verified on Zen 5 AVX-512 (`+4.6%` `pp2048`, **`+14.4%`** `tg32 @ d=4096`, `23,100/23,100` `FLASH_ATTN_EXT` cases passing across AVX2 & AVX-512).
+2. **AVX2+FMA+F16C Quantized & Asymmetric KV FlashAttention (`ops.cpp`, `arch/x86/fa-avx2.h`, PR `#65` — Marco Bonaldo / `@aldonation-gif`)**:
+   - Enables fused in-register AVX2 quantized V-MAD and tiled quantized/asymmetric KV prefill (`Q8_0`/`Q4_0`/`Q4_1`/`Q5_0`/`Q5_1`/`IQ4_NL`) on non-AVX-512 AVX2 CPUs (`+26.8%` `pp512`, `+74.5%` `pp2048` on quantized KV).
+3. **4-Row MoE `MUL_MAT_ID` Repack GEMM Batching & Dynamic Chunking (`ggml-cpu/repack.cpp`, PR `#70` — Marco Bonaldo / `@aldonation-gif`)**:
+   - Batches 4-row MoE `MUL_MAT_ID` tiles via repacked GEMM with dynamic heterogeneous chunking (active on non-AVX-512 by default; opt-in `LLAMA_MODCHIP_REPACK_MMID_GEMM=2` verified **`+10.0%` `pp512` / `+22.4%` `pp1024`** on Zen 5 AVX-512 MoE prefill).
+4. **AVX-VNNI `8×4` Panel GEMM UBSan & Strict-Aliasing Fix (`arch/x86/quants.c`, PR `#69` — Marco Bonaldo / `@aldonation-gif`)**:
+   - Eliminates C11 signed negative left-shift UB (`neg16_sum << 3` → `neg16_sum * 8`) and `int32_t*` strict-aliasing pointer casts via `memcpy` helper (`mc_load_i32_u`) in `mc_run_packed_strip_32` for strict UBSan & PE/COFF safety.
+   - **Zero GGUF checkpoint changes** — all `v3.1.1`/`v3.2.3` Fleet GGUF SHA-256s remain 100% identical.
+5. **12 Rebuilt Static-`libgomp` Portable `GLIBC_2.30` Linux `x86_64` Binaries, Tarball & Patch (`v3.2.4` `SHA256SUMS`)**:
+   - Built on `ubuntu:20.04` (`gcc-11/g++-11` + GNU `gas 2.38`, `GLIBC <= 2.30`, static `libgomp.a` + `libstdc++.a` + `libgcc.a`, `0` `%zmm` in `-avx2`, `0` `vdpbf16ps` in `-avx512`, `0` dynamic `libgomp`/`libstdc++`/`libssl` dependencies; runtime `AVX-VNNI` Inkling-2 FMV active inside `-avx2`):
+     - `2d4fcda8ca78e7dbdeebe89b24a028e66f47f06e12e034b7c9cf79b5d802a949  llama-modchip-v3.2.patch`
+     - `0bdd029b230539c49810ef330e44d8d9e3d294f0e7dad8ddff7122d7ca0dba70  llama-server-modchip-linux-x86_64-avx512`
+     - `3dfadf3856b6ac8d127e9da234251b729e6b136fbaf699daf92ba0b57de907f6  llama-server-modchip-linux-x86_64-avx2` *(and `llama-server-modchip-linux-x86_64`)*
+     - `9b8882d9a2d06eb63c677f3134f1d867dda40868cf2ac9632cff5491f2b4d5b9  llama-cli-modchip-linux-x86_64-avx512`
+     - `d895739ad87927c02673dc9f467172c903c1bae2ec3b56b60e34aacdeea2fe3b  llama-cli-modchip-linux-x86_64-avx2` *(and `llama-cli-modchip-linux-x86_64`)*
+     - `cc12a5c421524d3677f4d013efa1ca97dc77568889c951fd716e295554583b34  llama-bench-modchip-linux-x86_64-avx512`
+     - `cda6e2f198723ba7b9f8163fae576b64fea90704c51be29215e4a43cc4b5c78c  llama-bench-modchip-linux-x86_64-avx2`
+     - `426ae9e60088c046a3176fb5adf1d7d2255c34caa56d101511ff4a341091328c  llama-perplexity-modchip-linux-x86_64-avx512`
+     - `50c788a617de28cd2233be89d54af6a8b4882ad9107d8669973171d5a6562920  llama-perplexity-modchip-linux-x86_64-avx2`
+     - `e252d4b064ed55d9f0c216b36942955461bd7e183365fa8a4ab37c98a6d553da  llama-quantize-modchip-linux-x86_64-avx512`
+     - `1d11054ce7c8d381cc90d9847b75830aebe048abe63488754b4e19d5363d814b  llama-quantize-modchip-linux-x86_64-avx2`
+     - `0493cb900dce14a7c3d362e4d3424309ec356e1e7c8a182edcde5cb03f627d0e  llama-modchip-v3.2.4-linux-x86_64.tar.gz`
 
 ---
 
@@ -22,7 +53,7 @@
    - **Zero GGUF checkpoint changes** — all `v3.1.1`/`v3.2.2` Fleet GGUF SHA-256s remain 100% identical.
 5. **12 Rebuilt Static-`libgomp` Portable `GLIBC_2.30` Linux `x86_64` Binaries, Tarball & Patch (`v3.2.3` `SHA256SUMS`)**:
    - Built on `ubuntu:20.04` (`gcc-11/g++-11`, `GLIBC <= 2.30`, static `libgomp.a` + `libstdc++.a` + `libgcc.a`, `0` `%zmm` in `-avx2`, `0` `vdpbf16ps` in `-avx512`, `0` dynamic `libgomp`/`libstdc++`/`libssl` dependencies; runtime `AVX-VNNI` Inkling-2 FMV active inside `-avx2`):
-     - `2d4fcda8ca78e7dbdeebe89b24a028e66f47f06e12e034b7c9cf79b5d802a949  llama-modchip-v3.2.patch`
+     - `2d36dab9d5a4325cfdbabb8e068191ff5a94016ee2c7c2d2e9aef8f62b8d446e  llama-modchip-v3.2.patch`
      - `aeeb56c5a1f8ed89eeff8c3a69c52fd14829c6fcb2ea5eb2afac5a6914d93d17  llama-server-modchip-linux-x86_64-avx512`
      - `bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f  llama-server-modchip-linux-x86_64-avx2` *(and `llama-server-modchip-linux-x86_64`)*
      - `6372b24d8f37c68d6d22c09c8451ee7cba340f1ad708898a393852cbb6096c0d  llama-cli-modchip-linux-x86_64-avx512`
