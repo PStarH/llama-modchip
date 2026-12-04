@@ -78,10 +78,17 @@ NEMOTRON_VQ3_SHA256="04a460cdd831002d80b2f47ec5d70e7a92227abcf0a57f31ad73fe0bd50
 NEMOTRON_FRACTAL_SHA256="3a3a09eac29b5906397ca6a93d2ff0f566fca0bdd365294d067aeb5d0ebf4a1b"
 NEMOTRON_ABLIT_SHA256="75da8372f3896bfacd103f3cb85bf22b729d39cb1efce82fb3c838ab2af53e57"
 MONZA_V3_SHA256="5f1df36927b56d761ede5359c1212d8443cee8330269062c0a0a3c96ed616038"
+UNLIMITED_SVG_MAXQ_SHA256="282a9b9baa0b9f137f2874d0e5de2055757857027a7b9b905939242bf1f76288"
+UNLIMITED_SVG_MAXQ4_SHA256="8f167fbb6574f3df5f5640c0d20f0948ce7236924a7d75871cf26960836c823f"
+UNLIMITED_SVG_Q8_SHA256="40aea257868f8cd959f424b3315652e450ac2592828b4dbc0f543ab95b1096cc"
+UNLIMITED_SVG_MMPROJ_F16_SHA256="082dc073ece4a1073e26e9669e6ae5a23f18bff750ade11ee67887a0269d30a0"
+UNLIMITED_SVG_MMPROJ_BF16_SHA256="7dceb8ab46ff350c66ba0d6665d32fb6524109ccaf7b79a43538864bebb3fc71"
 VQ3_MODEL="${WORKSPACE_DIR}/models/NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64.gguf"
 NEMO_MAXQ_16GB_MODEL="${WORKSPACE_DIR}/models/NVIDIA-Nemotron-3.5-30B-A3B-MaxQ-16GB.gguf"
 NEMOTRON_ABLIT_MODEL="${WORKSPACE_DIR}/models/NVIDIA-Nemotron-3.5-30B-A3B-Abliterated-VQ3-64.gguf"
 MONZA_V3_MODEL="${WORKSPACE_DIR}/models/Inkling-2-Mini-Monza-RS-v3-Ultimate.gguf"
+UNLIMITED_SVG_MAXQ_MODEL="${WORKSPACE_DIR}/models/unlimited-svg/Synchopate-Unlimited-SVG-MaxQ.gguf"
+UNLIMITED_SVG_Q8_MODEL="${WORKSPACE_DIR}/models/unlimited-svg/Synchopate-Unlimited-SVG-Q8_0.gguf"
 # Legacy v2.5.x local paths (withdrawn from Hugging Face Nov 2026; retained locally only for existing downloads)
 DSV4_MAXQ_MODEL="${WORKSPACE_DIR}/models/dsv4-maxq-fractal/DeepSeek-V4-Flash-0731-MaxQ-Fractal-00001-of-00003.gguf"
 DSV4_VQ3_MODEL="${WORKSPACE_DIR}/models/dsv4-vq3/DeepSeek-V4-Flash-0731-VQ3-00001-of-00003.gguf"
@@ -116,6 +123,10 @@ resolve_default_model() {
         printf '%s\n' "$NEMOTRON_ABLIT_MODEL"
     elif [[ -f "$MONZA_V3_MODEL" ]]; then
         printf '%s\n' "$MONZA_V3_MODEL"
+    elif [[ -f "$UNLIMITED_SVG_MAXQ_MODEL" ]]; then
+        printf '%s\n' "$UNLIMITED_SVG_MAXQ_MODEL"
+    elif [[ -f "$UNLIMITED_SVG_Q8_MODEL" ]]; then
+        printf '%s\n' "$UNLIMITED_SVG_Q8_MODEL"
     elif [[ -f "$DSV4_MAXQ_MODEL" ]]; then
         printf '%s\n' "$DSV4_MAXQ_MODEL"
     elif [[ -f "$DSV4_VQ3_MODEL" ]]; then
@@ -325,7 +336,7 @@ cmd_start() {
             echo -e "${YELLOW}[!] start_server.sh not found. Running './modchip setup --skip-model --model $model' first...${RESET}"
             "${REPO_ROOT}/install.sh" --skip-model --model "$model"
         fi
-        echo -e "${CYAN}[*] Starting llama-modchip v3.2.5 Engine ($(basename "$model")) in background...${RESET}"
+        echo -e "${CYAN}[*] Starting llama-modchip v3.3.0 Engine ($(basename "$model")) in background...${RESET}"
         SERVER_HOST="${SERVER_HOST}" nohup "${REPO_ROOT}/start_server.sh" "$model" "$@" > "${WORKSPACE_DIR}/logs/server.log" 2>&1 &
         echo $! > "$SERVER_PID_FILE"
         if [[ -n "$explicit_model" ]]; then
@@ -622,6 +633,9 @@ cmd_claude() {
     elif [[ "$raw_model" == *[Ii]nkling* || "$raw_model" == *[Mm]onza* ]]; then
         model_id="Inkling-2-Mini-Monza-RS-v3-Ultimate"
         model_banner="Inkling-2-Mini Monza-RS v3 (26.07B / 128 experts · 14.34 GiB · AVX-512 Fusion + RouteCrack 2.0 · Apache 2.0)"
+    elif [[ "$raw_model" == *[Uu]nlimited*[Ss][Vv][Gg]* ]]; then
+        model_id="Synchopate-Unlimited-SVG-MaxQ"
+        model_banner="baidu/Unlimited-SVG MaxQ (3.34B / 0.5B Active · 2.22 GiB + F16 mmproj · 85–100 tok/s Pure CPU · MIT)"
     elif [[ -n "$raw_model" ]]; then
         model_id="$(basename "$raw_model" .gguf | sed -E 's/-00001-of-[0-9]+$//')"
         model_banner="$model_id"
@@ -787,6 +801,12 @@ cmd_checksums() {
     printf '%s  %s\n' "$NEMOTRON_ABLIT_SHA256" "NVIDIA-Nemotron-3.5-30B-A3B-Abliterated-VQ3-64.gguf (14,282,559,488 B · nemotron-ablit · types 44/45)"
     echo "# Looped-MoE Reasoning — Inkling-2-Mini Monza-RS v3 (Apache 2.0)"
     printf '%s  %s\n' "$MONZA_V3_SHA256" "Inkling-2-Mini-Monza-RS-v3-Ultimate.gguf (15,398,405,888 B · monza · 100% std ggml)"
+    echo "# Multimodal Vision-to-SVG — baidu/Unlimited-SVG (MIT · 100% std ggml + Baked Plain Jinja)"
+    printf '%s  %s\n' "$UNLIMITED_SVG_MAXQ_SHA256" "Synchopate-Unlimited-SVG-MaxQ.gguf (2,382,810,656 B · unlimited-svg · Q5_K+Q8_0 MaxQ)"
+    printf '%s  %s\n' "$UNLIMITED_SVG_MAXQ4_SHA256" "Synchopate-Unlimited-SVG-MaxQ-4bit.gguf (1,914,883,616 B · unlimited-svg-4bit · IQ4_NL+Q8_0)"
+    printf '%s  %s\n' "$UNLIMITED_SVG_Q8_SHA256" "Synchopate-Unlimited-SVG-Q8_0.gguf (3,125,988,704 B · unlimited-svg-q8 · Q8_0)"
+    printf '%s  %s\n' "$UNLIMITED_SVG_MMPROJ_F16_SHA256" "mmproj-Unlimited-SVG-F16.gguf (825,245,792 B · Vision Projector F16)"
+    printf '%s  %s\n' "$UNLIMITED_SVG_MMPROJ_BF16_SHA256" "mmproj-Unlimited-SVG-BF16.gguf (826,425,440 B · Vision Projector BF16)"
     echo "# Portable llama-modchip v3.3.0 Linux x86_64 Binaries, Tarball & Patch (GLIBC <= 2.30)"
     printf '%s  %s\n' "792c03df9916fcd039bebbac58877e5b9a5b08f26c5599090df547c1c0356259" "patches/llama-modchip-v3.3.patch"
     printf '%s  %s\n' "c9a0515ec33d3e85131b3758093490564d5ae61895cca5cf5d5c8c0e0184ef77" "llama-server-modchip-linux-x86_64-avx512"

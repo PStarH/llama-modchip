@@ -235,4 +235,16 @@ Applying the **single-token ($N=1$, GEMV) bandwidth formula** (`Throughput × Ac
 
 ---
 
+## Q18: How do I run `baidu/Unlimited-SVG` (Multimodal Vision-to-SVG) on `llama-modchip v3.3.0`?
+
+1. **Zero-Rebuild Native Support (`deepseek2-ocr`, 100% Standard `ggml`, MIT License)**:
+   - `llama-modchip v3.3.0` (rebased onto `llama.cpp b12981`) already supports `baidu/Unlimited-SVG`'s `deepseek2-ocr` multimodal architecture (`SAM-ViT-B + CLIP-L` vision encoder + 12-layer DeepSeek-V2 MoE with `~0.5B` active parameters) natively with zero C++ changes.
+   - Install and verify the flagship SVG-calibrated `MaxQ` build (`2.22 GiB` + `787 MiB` `mmproj-Unlimited-SVG-F16.gguf`) in one command via `./modchip setup --preset unlimited-svg` (or `--preset unlimited-svg-4bit` / `--preset unlimited-svg-q8`), then run `./modchip start`. `install.sh` and `scripts/llama_modchip.py` automatically detect `deepseek2-ocr`, wire `--mmproj`, `--jinja`, `-c 32768`, `-fa on`, `-ctk f16 -ctv f16`, and `RC_TABLES_DIR=/nonexistent`.
+2. **Baked Official `plain` Jinja Chat Template**:
+   - All three [`Synchopate/Unlimited-SVG-GGUF`](https://huggingface.co/Synchopate/Unlimited-SVG-GGUF) checkpoints embed Baidu's official `plain` Jinja template directly in GGUF metadata so `/v1/chat/completions` (`--jinja`) emits complete, valid `<svg ...>...</svg>` XML without ChatML wrapper interference. Send an image plus `" SVG:"` at `temperature=0.0–0.3` for logos/diagrams/CAD (or `0.5–0.8` for photos), compositing any transparent PNG onto white first.
+3. **Verified Pure-CPU Performance & Compatibility**:
+   - On a 12-thread x86-64 AVX-512 CPU (`0 GPU`), `Synchopate-Unlimited-SVG-MaxQ` (`Mean KLD = 0.0069`, `93.3%` Top-1 vs BF16) runs at **`85.0 – 93.1 tok/s`** (`5.23 – 5.58 GiB` peak RSS including vision encoder; `25.70 dB` PSNR / `0.9918` luminance correlation on `1024×1024` vector tracing), while `MaxQ-4bit` (`1.78 GiB`) reaches **`92.7 – 100.3 tok/s`** (`4.83 – 5.17 GiB` RSS). Works on `llama-modchip v3.3.0`, upstream `llama.cpp b12981+`, and `llama.cpp`-based LM Studio builds (upstream Ollama does not yet support `deepseek2-ocr` natively).
+
+---
+
 *Navigation: [Back to Overview & Quickstart (`README.md`)](README.md) · [Technical Paper (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [`RouteCrack + Stockfish-PVS` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Release Notes (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)*

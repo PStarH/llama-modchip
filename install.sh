@@ -16,6 +16,7 @@
 #                            32 GB Tier: qwen38-32gb | qwen38-32gb-ablit
 #                            16 GB Tier: nemotron-vq3 | nemotron-maxq-16gb | nemotron-ablit
 #                            Looped-MoE: monza (Inkling-2-Mini Monza-RS v3 · 14.34 GiB · Apache 2.0)
+#                            Vision-SVG: unlimited-svg | unlimited-svg-4bit | unlimited-svg-q8 (baidu/Unlimited-SVG · 2.99 GiB incl. mmproj · MIT)
 #   --model <path>         Use an existing local GGUF file instead of downloading
 #   --skip-model           Install engine & scripts without downloading GGUF weights
 #   --prebuilt             Download CPU-matched Linux x86_64 v3.3.0 binary (-avx512 / -avx2)
@@ -345,9 +346,13 @@ if [[ "$MODEL_EXPLICIT" == "0" && -z "$MODEL_PRESET" ]]; then
         echo "  [16–32 GB LOOPED-MOE REASONING TIER]"
         echo "  9) Inkling-2-Mini Monza-RS v3                   [26.07B / 128 experts · 14.34 GiB · Apache 2.0]"
         echo "     100% std ggml · 227.43 pp512 / 13.87 tg128 t/s AVX-512 Fusion + RouteCrack 2.0"
+        echo ""
+        echo "  [8 GB+ MULTIMODAL VISION-TO-SVG TIER]"
+        echo " 10) baidu/Unlimited-SVG MaxQ (+ F16 mmproj)      [3.34B / 0.5B Active · 2.22+0.77 GiB · MIT]"
+        echo "     100% std ggml + Baked Plain Jinja · 85–93 tok/s Pure CPU · 0.0069 KLD vs BF16"
         echo "------------------------------------------------------------------------------"
         while true; do
-            printf " Select model [1-9, Enter=%s]: " "$DEFAULT_MENU_CHOICE"
+            printf " Select model [1-10, Enter=%s]: " "$DEFAULT_MENU_CHOICE"
             read -r USER_MODEL_CHOICE < /dev/tty || USER_MODEL_CHOICE="$DEFAULT_MENU_CHOICE"
             USER_MODEL_CHOICE="${USER_MODEL_CHOICE:-$DEFAULT_MENU_CHOICE}"
             case "$USER_MODEL_CHOICE" in
@@ -360,8 +365,9 @@ if [[ "$MODEL_EXPLICIT" == "0" && -z "$MODEL_PRESET" ]]; then
                 7|nemotron-maxq-16gb|nemotron-16gb)      MODEL_PRESET="nemotron-maxq-16gb"; break ;;
                 8|nemotron-ablit|nemotron-abliterated)   MODEL_PRESET="nemotron-ablit"; break ;;
                 9|monza|inkling2-monza|inkling2)         MODEL_PRESET="monza"; break ;;
+                10|unlimited-svg|svg)                    MODEL_PRESET="unlimited-svg"; break ;;
                 *)
-                    echo "[!] Unrecognized choice '${USER_MODEL_CHOICE}'. Please enter a number from 1 to 9."
+                    echo "[!] Unrecognized choice '${USER_MODEL_CHOICE}'. Please enter a number from 1 to 10."
                     ;;
             esac
         done
@@ -385,6 +391,8 @@ if [[ "$MODEL_EXPLICIT" == "1" ]]; then
         MODEL_FAMILY="dsv4"
     elif [[ "$MODEL_PATH" == *[Ii]nkling* || "$MODEL_PATH" == *[Mm]onza* ]]; then
         MODEL_FAMILY="inkling2"
+    elif [[ "$MODEL_PATH" == *[Uu]nlimited*[Ss][Vv][Gg]* ]]; then
+        MODEL_FAMILY="unlimited_svg"
     fi
     if [[ "$MODEL_PATH" == *[Aa]bliterated* || "$MODEL_PATH" == *-ablit* ]]; then
         IS_ABLITERATED=1
@@ -521,6 +529,57 @@ else
             MODEL_SHARD_SIZES=(15398405888)
             MODEL_SHARD_SHA256S=("5f1df36927b56d761ede5359c1212d8443cee8330269062c0a0a3c96ed616038")
             ;;
+        10|unlimited-svg|unlimited-svg-maxq|svg|Unlimited-SVG)
+            MODEL_PRESET="unlimited-svg"
+            MODEL_FAMILY="unlimited_svg"
+            MODEL_LABEL="baidu/Unlimited-SVG MaxQ + F16 mmproj (3.34B / 0.5B Active · 2.22+0.77 GiB · MIT · 100% std ggml)"
+            MODEL_REPO="Synchopate/Unlimited-SVG-GGUF"
+            MODEL_REV="db0b3bee9173873fedaa61feb165ae4bc90759ba"
+            MODEL_SUBDIR="unlimited-svg"
+            MODEL_SHARDS=(
+                "Synchopate-Unlimited-SVG-MaxQ.gguf"
+                "mmproj-Unlimited-SVG-F16.gguf"
+            )
+            MODEL_SHARD_SIZES=(2382810656 825245792)
+            MODEL_SHARD_SHA256S=(
+                "282a9b9baa0b9f137f2874d0e5de2055757857027a7b9b905939242bf1f76288"
+                "082dc073ece4a1073e26e9669e6ae5a23f18bff750ade11ee67887a0269d30a0"
+            )
+            ;;
+        unlimited-svg-4bit|svg-4bit)
+            MODEL_PRESET="unlimited-svg-4bit"
+            MODEL_FAMILY="unlimited_svg"
+            MODEL_LABEL="baidu/Unlimited-SVG MaxQ-4bit + F16 mmproj (3.34B / 0.5B Active · 1.78+0.77 GiB · MIT · 93-100 t/s CPU)"
+            MODEL_REPO="Synchopate/Unlimited-SVG-GGUF"
+            MODEL_REV="db0b3bee9173873fedaa61feb165ae4bc90759ba"
+            MODEL_SUBDIR="unlimited-svg"
+            MODEL_SHARDS=(
+                "Synchopate-Unlimited-SVG-MaxQ-4bit.gguf"
+                "mmproj-Unlimited-SVG-F16.gguf"
+            )
+            MODEL_SHARD_SIZES=(1914883616 825245792)
+            MODEL_SHARD_SHA256S=(
+                "8f167fbb6574f3df5f5640c0d20f0948ce7236924a7d75871cf26960836c823f"
+                "082dc073ece4a1073e26e9669e6ae5a23f18bff750ade11ee67887a0269d30a0"
+            )
+            ;;
+        unlimited-svg-q8|svg-q8)
+            MODEL_PRESET="unlimited-svg-q8"
+            MODEL_FAMILY="unlimited_svg"
+            MODEL_LABEL="baidu/Unlimited-SVG Q8_0 + F16 mmproj (3.34B / 0.5B Active · 2.91+0.77 GiB · MIT · 0.0033 KLD)"
+            MODEL_REPO="Synchopate/Unlimited-SVG-GGUF"
+            MODEL_REV="db0b3bee9173873fedaa61feb165ae4bc90759ba"
+            MODEL_SUBDIR="unlimited-svg"
+            MODEL_SHARDS=(
+                "Synchopate-Unlimited-SVG-Q8_0.gguf"
+                "mmproj-Unlimited-SVG-F16.gguf"
+            )
+            MODEL_SHARD_SIZES=(3125988704 825245792)
+            MODEL_SHARD_SHA256S=(
+                "40aea257868f8cd959f424b3315652e450ac2592828b4dbc0f543ab95b1096cc"
+                "082dc073ece4a1073e26e9669e6ae5a23f18bff750ade11ee67887a0269d30a0"
+            )
+            ;;
         # Legacy v2.5.4 DeepSeek-V4 presets used pre-v3.0 custom tensor type IDs (42/43); redirect cleanly to dsv4-maxq (100% standard ggml)
         dsv4-maxq-fractal|dsv4-vq3|dsv4-fractal|dsv4-ablit|dsv4-abliterated)
             LEGACY_DSV4_PRESET="$MODEL_PRESET"
@@ -569,7 +628,7 @@ else
             ;;
         *)
             echo "[!] ERROR: Unknown --preset '${MODEL_PRESET}'." >&2
-            echo "    Valid v3.3.0 presets: qwen38-64gb, qwen38-64gb-ablit, dsv4-maxq, qwen38-32gb, qwen38-32gb-ablit, nemotron-vq3, nemotron-maxq-16gb, nemotron-ablit, monza" >&2
+            echo "    Valid v3.3.0 presets: qwen38-64gb, qwen38-64gb-ablit, dsv4-maxq, qwen38-32gb, qwen38-32gb-ablit, nemotron-vq3, nemotron-maxq-16gb, nemotron-ablit, monza, unlimited-svg, unlimited-svg-4bit, unlimited-svg-q8" >&2
             exit 1
             ;;
     esac
@@ -1065,6 +1124,7 @@ MODEL_EXTRA_ARGS=()
 SPEC_ARGS=()
 CKPT_ARGS=(--ctx-checkpoints 64 --checkpoint-min-step 128)
 DEFAULT_REASONING_BUDGET="0"
+REASONING_ARGS=(--reasoning-format "\${REASONING_FORMAT:-deepseek}" --reasoning-budget "\${REASONING_BUDGET:-\${DEFAULT_REASONING_BUDGET}}")
 
 if [[ "\${MODEL_ARCH:-}" == "qwen4exp" ]]; then
     CACHE_V_TYPE="q8_0"
@@ -1118,6 +1178,29 @@ elif [[ "\${MODEL_ARCH:-}" == inkling2* ]]; then
         [[ -z "\${MODCHIP_CTX_SIZE:-}" ]] && EFFECTIVE_CTX_SIZE=32768
     fi
     MODEL_EXTRA_ARGS+=(--jinja --no-reasoning-preserve --temp 0.6 --top-p 0.95 --top-k 50 --repeat-penalty 1.03 --repeat-last-n 64 --dry-multiplier 0.4 --dry-base 1.75 --dry-allowed-length 10)
+    REASONING_ARGS=(--reasoning-format "\${REASONING_FORMAT:-deepseek}" --reasoning-budget "\${REASONING_BUDGET:--1}")
+elif [[ "\${MODEL_ARCH:-}" == "deepseek2-ocr" ]]; then
+    CACHE_K_TYPE="f16"
+    CACHE_V_TYPE="f16"
+    FLASH_ATTN_MODE="on"
+    [[ -z "\${MODCHIP_CTX_SIZE:-}" ]] && EFFECTIVE_CTX_SIZE=32768
+    [[ -z "\${MODCHIP_UBATCH_SIZE:-}" ]] && UBATCH_SIZE=2048
+    CKPT_ARGS=()
+    REASONING_ARGS=()
+    MODEL_EXTRA_ARGS+=(--jinja)
+    for _mm_name in "mmproj-Unlimited-SVG-F16.gguf" "mmproj-Unlimited-SVG-BF16.gguf"; do
+        MMPROJ_CAND="\$(dirname "\$MODEL")/\${_mm_name}"
+        if [[ -f "\$MMPROJ_CAND" ]]; then
+            HAS_MMPROJ_FLAG=0
+            for _arg in \${PASS_ARGS[@]+"\${PASS_ARGS[@]}"} \${EXTRA_SERVER_ARGS:-}; do
+                case "\$_arg" in
+                    --mmproj|--mmproj=*|--no-mmproj) HAS_MMPROJ_FLAG=1; break ;;
+                esac
+            done
+            [[ "\$HAS_MMPROJ_FLAG" == "0" ]] && MODEL_EXTRA_ARGS+=(--mmproj "\$MMPROJ_CAND")
+            break
+        fi
+    done
 else
     if [[ "${TOTAL_RAM_GB}" -le 18 ]]; then
         [[ -z "\${MODCHIP_CTX_SIZE:-}" ]] && EFFECTIVE_CTX_SIZE=32768
@@ -1198,8 +1281,7 @@ exec \${LAUNCH_PREFIX[@]+"\${LAUNCH_PREFIX[@]}"} "${WORKSPACE_DIR}/bin/llama-ser
   \${CKPT_ARGS[@]+"\${CKPT_ARGS[@]}"} \\
   \${SPEC_ARGS[@]+"\${SPEC_ARGS[@]}"} \\
   \${MODEL_EXTRA_ARGS[@]+"\${MODEL_EXTRA_ARGS[@]}"} \\
-  --reasoning-format "\${REASONING_FORMAT:-deepseek}" \\
-  --reasoning-budget "\${REASONING_BUDGET:-\${DEFAULT_REASONING_BUDGET}}" \\
+  \${REASONING_ARGS[@]+"\${REASONING_ARGS[@]}"} \\
   \${EXTRA_ARGS_ARR[@]+"\${EXTRA_ARGS_ARR[@]}"} \\
   \${PASS_ARGS[@]+"\${PASS_ARGS[@]}"}
 EOF
