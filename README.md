@@ -74,10 +74,10 @@ cd llama-modchip
 ./modchip chat                   # Starts background server + SSE Gateway (:8787) and opens live streaming terminal chat
 ```
 
-Or bootstrap directly on a clean Linux host without cloning manually. The bootstrap is pinned to the `v4.1.1` release tag (never `main`) and verifies the cloned checkout before executing anything; download-and-inspect first if you prefer:
+Or bootstrap directly on a clean Linux host without cloning manually. The one-liner is pinned to the immutable `v4.1.1` commit (`c95c3a6dbe19cf14dfc22bfc53b746f16de5edb9`, never `main`), and the bootstrap verifies the cloned `HEAD` and clean working tree before executing anything; download-and-inspect first if you prefer:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/v4.1.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/c95c3a6dbe19cf14dfc22bfc53b746f16de5edb9/install.sh | MODCHIP_BOOTSTRAP_COMMIT=c95c3a6dbe19cf14dfc22bfc53b746f16de5edb9 bash
 ```
 
 ### Direct Portable Binary Run (`GLIBC_2.30` Linux `x86_64` `-avx512` / `-avx2`)
