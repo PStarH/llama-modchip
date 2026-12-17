@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/badge/release-v4.1.1-3fb950?style=flat-square)](https://github.com/synchopate/llama-modchip/releases/tag/v4.1.1)
 [![License](https://img.shields.io/badge/license-Apache%202.0-58a6ff?style=flat-square)](LICENSE)
 [![Quality Gate](https://img.shields.io/badge/v4.1.0%20CPU-33.73%20t%2Fs%20Nemotron%20%C2%B7%2033.77%20t%2Fs%20Qwen4--Q8%20%C2%B7%2011.43%20t%2Fs%20GLM--5.3%20194B-2ea043?style=flat-square)](benchmarks/results/v400_ddr5_weight_elimination.json)
-[![Technical Paper PDF](https://img.shields.io/badge/PDF-v4.1.0%20technical%20paper-b31b1b?style=flat-square)](paper/llama-modchip-paper.pdf)
+[![Technical Paper PDF](https://img.shields.io/badge/PDF-v4.1.1%2B%20technical%20paper-b31b1b?style=flat-square)](paper/llama-modchip-paper.pdf)
 [![Architecture](https://img.shields.io/badge/docs-ARCHITECTURE.md-bc8cff?style=flat-square)](ARCHITECTURE.md)
 [![Drafter](https://img.shields.io/badge/drafter-RouteCrack%202.0%20(L1%20Micro--Arbiter)-d29922?style=flat-square)](speculative/ROUTECRACK_TECHNIQUES.md)
 [![HF Collection](https://img.shields.io/badge/Hugging%20Face-MaxQ%20v4.1.0%20Fleet-ffcc00?style=flat-square)](https://huggingface.co/collections/Synchopate/maxq-zero-gpu-frontier-fleet-v311-6afb6e2d63dfd573b4b1a95f)
@@ -439,7 +439,7 @@ llama-modchip/
 ├── windows/                                   # Windows 10/11 MinGW-w64 & CUDA Builder + Hybrid GPU/CPU Launcher
 ├── fedora/                                    # Fedora 44 / Ryzen 7 8745HS (GEEKOM A8) script
 ├── systemd/                                   # Production systemd service units & madvise THP tmpfiles.d config
-├── paper/                                     # v4.1.0 Technical Paper (main.tex, figures/*.pdf, llama-modchip-paper.pdf, arxiv-submission.tar.gz)
+├── paper/                                     # v4.1.0 / v4.1.1+ Technical Paper incl. Multi-Node Cluster (main.tex, figures/*.pdf, llama-modchip-paper.pdf, arxiv-submission.tar.gz)
 ├── benchmarks/                                # v4.1.0 Quality Gate reports, KLD/PPL evaluators & raw JSON logs
 └── docs/                                      # Multi-Node Cluster (MULTI_NODE_CLUSTER.md), model, hardware, Windows port & release guides
 ```

@@ -21,7 +21,7 @@ Landed on `main` right after `v4.1.1` (leaving `patches/llama-modchip-v4.1.0.pat
 
 ## v4.1.1 — Security Hardening, Governance & Pinned Bootstrap (`c95c3a6d`, PRs #77–#83)
 
-Security-hardening and release-governance patch release on top of the `v4.1.0` portable binaries (the `v4.1.0` technical paper in `paper/` and portable binary assets on release `v4.1.0` remain unchanged):
+Security-hardening and release-governance patch release on top of the `v4.1.0` portable binaries (the technical paper in `paper/` has been updated to cover both `v4.1.1` hardening and `main` multi-node clustering; portable binary assets remain on release `v4.1.0`):
 
 - **Fail-Closed SSE Gateway (#78):** Refuses to start when exposed on a non-loopback address without an explicit API key.
 - **Shell-Injection Prevention (#77):** Strict sanitization of GGUF metadata and generated launcher script paths in `install.sh` and `scripts/llama_modchip.py`.
