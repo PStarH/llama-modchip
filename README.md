@@ -1,11 +1,11 @@
 <div align="center">
 
-# llama-modchip (v4.1.0)
+# llama-modchip (v4.1.1)
 
 ### Unified 16 GB · 24 GB · 32 GB · 64 GB MaxQ Inference Engine for `Qwen4-35B-A3B`, `GLM-5.3-Flash`, `Qwen3.8-Flash-Next`, `DeepSeek-V4 284B`, `Nemotron-24B/30B` & `Inkling-2-Mini`
 **Physical DDR5 Weight-Elimination Engine (`--sparse-relu2 full`: live 1-bit `W_up` screening + zero-RAM-bloat `Q4_32` `W_down^T` AXPY, up to `25.47 t/s` `+46.0%` untouched 14 GB / `33.73 t/s` `+93.3%` `Slim-V4` on `Nemotron-24B` *(combined requant + sparse + `SF1Bit` vs. original stock — decomposed below)*; Smart-L3 `B==1` NTA default `--nt-stream-max-b 1` *(headline arms at `n_max=8`; NTA effect at fixed `n_max` qualified below)*: `25.95 wTG / 33.77 coding t/s` on `Qwen4 Q8-Smart` & `9.41 wTG / 11.43 coding t/s` `-10.0s` wall on `GLM-5.3 194B`) · Universal Stockfish 2-Stage 1-Bit LM Head (`--sf1bit-lmhead both`, top-256 shortlist, up to `46.74 t/s` Qwen4-16GB) · Native Pure-CPU `Qwen4` `--loop-adapter` + `SealKV` on `QSA` + Drop-In `--ple` Engrams · Unified `RouteCrack 2.0` (`L1 Micro-Arbiter`; greedy parity `100%` on `W1+W2` only, `W3/W4` diverge — see below) · Native C++ HARP-Cache v2 · Zero-Collision ABI**
 
-[![Release](https://img.shields.io/badge/release-v4.1.0-3fb950?style=flat-square)](RELEASE_NOTES.md)
+[![Release](https://img.shields.io/badge/release-v4.1.1-3fb950?style=flat-square)](https://github.com/synchopate/llama-modchip/releases/tag/v4.1.1)
 [![License](https://img.shields.io/badge/license-Apache%202.0-58a6ff?style=flat-square)](LICENSE)
 [![Quality Gate](https://img.shields.io/badge/v4.1.0%20CPU-33.73%20t%2Fs%20Nemotron%20%C2%B7%2033.77%20t%2Fs%20Qwen4--Q8%20%C2%B7%2011.43%20t%2Fs%20GLM--5.3%20194B-2ea043?style=flat-square)](benchmarks/results/v400_ddr5_weight_elimination.json)
 [![Technical Paper PDF](https://img.shields.io/badge/PDF-v4.1.0%20technical%20paper-b31b1b?style=flat-square)](paper/llama-modchip-paper.pdf)
@@ -14,7 +14,7 @@
 [![HF Collection](https://img.shields.io/badge/Hugging%20Face-MaxQ%20v4.1.0%20Fleet-ffcc00?style=flat-square)](https://huggingface.co/collections/Synchopate/maxq-zero-gpu-frontier-fleet-v311-6afb6e2d63dfd573b4b1a95f)
 [![Submit Benchmark](https://img.shields.io/badge/leaderboard-Submit%20Your%20CPU-2ea043?style=flat-square)](https://github.com/synchopate/llama-modchip/issues/new?template=cpu_benchmark_submission.yml)
 
-[**Quickstart (`./modchip setup`)**](#quickstart) · [**3-Tier RAM Matrix**](#the-3-tier-maxq-v410-ram-matrix) · [**`RouteCrack 2.0` & Fidelity Benchmarks**](#empirical-signal-fidelity-and-end-to-end-benchmarks) · [**Engine Architecture (`v4.1.0`)**](#what-is-new-in-llama-modchip-v410) · [**Supported Hardware**](#supported-chips-and-processor-specific-optimizations) · [**Leaderboard**](#community-cpu-and-hybrid-leaderboard) · [**FAQ**](FAQ.md)
+[**Quickstart (`./modchip setup`)**](#quickstart) · [**Multi-Node Cluster (`./modchip cluster`)**](docs/MULTI_NODE_CLUSTER.md) · [**3-Tier RAM Matrix**](#the-3-tier-maxq-v410-ram-matrix) · [**`RouteCrack 2.0` & Fidelity Benchmarks**](#empirical-signal-fidelity-and-end-to-end-benchmarks) · [**Engine Architecture (`v4.1.0`)**](#what-is-new-in-llama-modchip-v410) · [**Supported Hardware**](#supported-chips-and-processor-specific-optimizations) · [**Leaderboard**](#community-cpu-and-hybrid-leaderboard) · [**FAQ**](FAQ.md)
 
 <table>
 <tr>
@@ -79,6 +79,10 @@ Or bootstrap directly on a clean Linux host without cloning manually. The one-li
 ```bash
 curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/c95c3a6dbe19cf14dfc22bfc53b746f16de5edb9/install.sh | MODCHIP_BOOTSTRAP_COMMIT=c95c3a6dbe19cf14dfc22bfc53b746f16de5edb9 bash
 ```
+
+### Multi-Node CPU/Hybrid Cluster (`./modchip cluster` — landed on `main` in PR #84)
+
+Pool RAM across 2 or more heterogeneous machines over standard 1 Gbps Ethernet or encrypted SSH tunnels while keeping `SF1Bit-OCB`, `RouteCrack 2.0`, and `FRACTAL_64`/`VQ3_64` native speed (`-sm layer` with anchored coordinator LM-head & MTP pinning, optional 2-node `-sm tensor` with negotiated `auto|f32|bf16|q8` AllReduce, fail-closed Mode A SSH tunnels or Mode B mutual HMAC-SHA256 admission auth, and remote `GGML_OP_CUSTOM` blocked). See the full setup guide and threat model in **[`docs/MULTI_NODE_CLUSTER.md`](docs/MULTI_NODE_CLUSTER.md)**.
 
 ### Direct Portable Binary Run (`GLIBC_2.30` Linux `x86_64` `-avx512` / `-avx2`)
 
