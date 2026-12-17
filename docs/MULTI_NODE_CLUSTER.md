@@ -57,6 +57,7 @@ Upstream `llama.cpp` RPC is unauthenticated and unsafe on any network. `llama-mo
 
 ```bash
 GGML_RPC=ON bash scripts/build_zen5_llama.sh workspace/llama.cpp
+mkdir -p workspace/bin
 cp -f workspace/llama.cpp/build/bin/llama-server workspace/bin/llama-server-nemotron
 cp -f workspace/llama.cpp/build/bin/ggml-rpc-server workspace/bin/ggml-rpc-server
 ```

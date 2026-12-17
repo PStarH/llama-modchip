@@ -1,6 +1,6 @@
-# Technical Paper & Systems Architecture: Unified `MaxQ v4.0` Multi-Tier CPU/Hybrid Inference (`16 GB` · `24 GB` · `32 GB` · `64 GB`)
+# Technical Paper & Systems Architecture: Unified `MaxQ v4.1.0+` Multi-Tier CPU/Hybrid Inference (`16 GB` · `24 GB` · `32 GB` · `64 GB`)
 
-**Breaking the DDR5 Bandwidth Wall, Per-Layer Embedding Footprint Wall (`QK_K=256`), and Quadratic Attention Trap via Hybrid State-Space (`Mamba-2` & `Gated DeltaNet`), Native CPU `SealKV` on `QSA`, Day-Zero `Qwen4-35B-A3B` AVX-512 HC/Indexer & Auto `HC Q8_0` Repack, Drop-In `Signed-Q2_0`/`VQ3_64`/`MXFP4` PLE Engrams, Zero-Collision `v3.3` SIMD Kernels, Quantized Split-KV Decode, Native C++ Chained-Prefix HARP-Cache v2, Zero-Copy 3D MoE `--repack`, and `RouteCrack 2.0` (`L1 Micro-Arbiter`) Speculative Decoding**
+**Breaking the DDR5 Bandwidth Wall, Per-Layer Embedding Footprint Wall (`QK_K=256`), and Quadratic Attention Trap via Hybrid State-Space (`Mamba-2` & `Gated DeltaNet`), Native CPU `SealKV` on `QSA`, Day-Zero `Qwen4-35B-A3B` AVX-512 HC/Indexer & Auto `HC Q8_0` Repack, Drop-In `Signed-Q2_0`/`VQ3_64`/`MXFP4` PLE Engrams, Zero-Collision `v4.1.0` SIMD Kernels, Quantized Split-KV Decode, Native C++ Chained-Prefix HARP-Cache v2, Zero-Copy 3D MoE `--repack`, `RouteCrack 2.0` (`L1 Micro-Arbiter`) Speculative Decoding, and Hardened Multi-Node Clustering**
 
 *Author: Synchopate | Date: October–December 2026*
 *Navigation: [Back to Overview & Quickstart (`README.md`)](README.md) · [Release Notes (`RELEASE_NOTES.md`)](RELEASE_NOTES.md) · [Engineering FAQ (`FAQ.md`)](FAQ.md) · [Quality Gate (`benchmarks/QUALITY_GATE_VQ3_64.md`)](benchmarks/QUALITY_GATE_VQ3_64.md)*
