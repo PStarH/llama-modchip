@@ -269,4 +269,15 @@ Applying the **single-token ($N=1$, GEMV) bandwidth formula** (`Throughput × Ac
 
 ---
 
-*Navigation: [Back to Overview & Quickstart (`README.md`)](README.md) · [Technical Paper (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [`RouteCrack + Stockfish-PVS` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Release Notes (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)*
+## Q21: How do I pool RAM across 2 or more machines on 1 Gbps Ethernet (`./modchip cluster` on `main`), and what is the Mode A vs. Mode B security model?
+
+1. **Build & Run (`main`, landed post-`v4.1.1` in PR #84):**
+   - Compile with `GGML_RPC=ON bash scripts/build_zen5_llama.sh workspace/llama.cpp` (which applies both `patches/llama-modchip-v4.1.0.patch` and the additive `patches/modchip-rpc-cluster.patch`), copy `llama-server` and `ggml-rpc-server` into `workspace/bin/`, and use `./modchip cluster plan|worker|doctor|start|status|stop`.
+   - Default `-sm layer` pipeline split pins `output.weight`, `output_norm.weight`, and NextN/MTP layers locally on the coordinator CPU so `SF1Bit-OCB` and `RouteCrack 2.0` stay local and 1 Gbps links never choke on raw F32 logits, while `FRACTAL_64`/`VQ3_64` kernels run natively on every worker. Optional 2-node `-sm tensor` adds negotiated `auto|f32|bf16|q8` AllReduce on compatible models.
+2. **Fail-Closed Security Model (Mode A vs. Mode B):**
+   - **Mode A (`--ssh-workers`, Recommended):** Workers bind strictly to `127.0.0.1` and traffic runs over managed OpenSSH tunnels (full transport encryption + auth + integrity).
+   - **Mode B (`--workers` + `--token-file`):** Uses domain-separated mutual HMAC-SHA256 challenge-response (`MODCHIP_RPC_AUTH_V1`) for connection admission on a trusted switched LAN (post-handshake TCP RPC frames are plaintext — pair with WireGuard/Tailscale on untrusted networks). Remote `GGML_OP_CUSTOM` execution is always blocked. Full guide: **[`docs/MULTI_NODE_CLUSTER.md`](docs/MULTI_NODE_CLUSTER.md)**.
+
+---
+
+*Navigation: [Back to Overview & Quickstart (`README.md`)](README.md) · [Multi-Node Cluster (`docs/MULTI_NODE_CLUSTER.md`)](docs/MULTI_NODE_CLUSTER.md) · [Technical Paper (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [`RouteCrack + Stockfish-PVS` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Release Notes (`RELEASE_NOTES.md`)](RELEASE_NOTES.md)*

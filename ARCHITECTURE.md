@@ -720,4 +720,14 @@ The optimized **Nemotron 3.5 Lightning 30B-A3B (`Q4_0`)** was evaluated across *
 
 ---
 
-*Navigation: [Back to Overview & Quickstart (`README.md`)](README.md) · [Engineering FAQ & Xeon/EPYC Scaling (`FAQ.md`)](FAQ.md)*
+## 7. Hardened Multi-Node CPU/Hybrid Cluster Architecture (`main` / PR #84)
+
+To pool RAM across 2 or more heterogeneous machines over standard **1 Gbps Ethernet** (or encrypted SSH tunnels) without offline model re-bundling, `llama-modchip` adds an additive C++ RPC hardening patch (`patches/modchip-rpc-cluster.patch`, leaving `patches/llama-modchip-v4.1.0.patch` untouched) and Python orchestrator (`scripts/modchip_cluster.py`, `./modchip cluster`):
+
+1. **Anchored Coordinator Pinning (`-sm layer`, default):** Pins `token_embd.weight`, `output_norm.weight`, `output.weight`, and generalized trailing `NextN/MTP` layers (`blk.<trunk_layers>..blk.<total_layers-1>`) locally on the coordinator CPU while distributing transformer trunk layers proportionally to worker RAM. This prevents raw `F32` vocabulary logits (`~512–970 KiB/tok`, or `4–6 MiB/pass` under speculation) from saturating a 1 Gbps link (`10x–60x` smaller wire payload on giant MoEs), keeps `SF1Bit-OCB` and `RouteCrack 2.0` local on the coordinator, and amortizes Gigabit LAN RTT across batched speculative verification passes (`< 0.3 ms/tok` effective overhead).
+2. **Optional 2-Node Tensor Parallelism (`-sm tensor`):** Uses direct host-CPU `poll()`-driven full-duplex pairwise AllReduce with startup wire negotiation (`auto|f32|bf16|q8`, where `q8` packs symmetric `66 B / 64 floats` = `3.88x` fewer bytes with overflow/NaN-safe IEEE-754 FP16 scales) and strict contiguity/bounds verification.
+3. **Fail-Closed RPC Security (`MODCHIP_RPC_AUTH_V1`):** Enforces non-loopback `0600` regular-file PSK checks (`O_NOFOLLOW | O_NONBLOCK` + `fstat`, RAII zeroing), domain-separated mutual HMAC-SHA256 handshakes (`rpc` vs `comm`) under a monotonic 5s Slowloris deadline, `SIGPIPE` immunity, and safe `GGML_OP_CUSTOM` blocking (`supports_op()` returns `0` with zeroed `op_params`; `graph_compute()` hard-rejects). Use **Mode A (`--ssh-workers`)** for full transport encryption on untrusted networks or **Mode B (`--workers` + `--token-file`)** for admission authentication on trusted switched LANs (or over WireGuard/Tailscale). Full guide: **[`docs/MULTI_NODE_CLUSTER.md`](docs/MULTI_NODE_CLUSTER.md)**.
+
+---
+
+*Navigation: [Back to Overview & Quickstart (`README.md`)](README.md) · [Multi-Node Cluster (`docs/MULTI_NODE_CLUSTER.md`)](docs/MULTI_NODE_CLUSTER.md) · [Engineering FAQ & Xeon/EPYC Scaling (`FAQ.md`)](FAQ.md)*

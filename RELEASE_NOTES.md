@@ -1,6 +1,34 @@
-# Release Notes - llama-modchip (v4.1.0)
+# Release Notes - llama-modchip (v4.1.1 & main)
 
-> **Quick Links:** [Overview (`README.md`)](README.md) · [LUT-VQ3-64 & MaxQ-v4 Quality Gate (`benchmarks/QUALITY_GATE_VQ3_64.md`)](benchmarks/QUALITY_GATE_VQ3_64.md) · [Technical Architecture (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [Windows Port & Hybrid Pack (`windows/README.md`)](windows/README.md) · [Fractal-MoE Quality Gate (`benchmarks/FRACTAL_MOE_QUALITY_GATE.md`)](benchmarks/FRACTAL_MOE_QUALITY_GATE.md) · [`RouteCrack 2.0` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Engineering FAQ (`FAQ.md`)](FAQ.md)
+> **Quick Links:** [Overview (`README.md`)](README.md) · [Multi-Node Cluster Guide (`docs/MULTI_NODE_CLUSTER.md`)](docs/MULTI_NODE_CLUSTER.md) · [LUT-VQ3-64 & MaxQ-v4 Quality Gate (`benchmarks/QUALITY_GATE_VQ3_64.md`)](benchmarks/QUALITY_GATE_VQ3_64.md) · [Technical Architecture (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [Windows Port & Hybrid Pack (`windows/README.md`)](windows/README.md) · [Fractal-MoE Quality Gate (`benchmarks/FRACTAL_MOE_QUALITY_GATE.md`)](benchmarks/FRACTAL_MOE_QUALITY_GATE.md) · [`RouteCrack 2.0` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Engineering FAQ (`FAQ.md`)](FAQ.md)
+
+---
+
+## Unreleased on `main` — Hardened Multi-Node CPU/Hybrid Cluster (`./modchip cluster`, PR #84)
+
+Landed on `main` right after `v4.1.1` (leaving `patches/llama-modchip-v4.1.0.patch` 100% untouched) to pool RAM across 2 or more heterogeneous machines over standard 1 Gbps Ethernet or encrypted SSH tunnels:
+
+- **Additive C++ Hardening & Fast Wire Patch (`patches/modchip-rpc-cluster.patch`, enabled via `GGML_RPC=ON bash scripts/build_zen5_llama.sh`):**
+  - **Fail-Closed Non-Loopback Auth Gate:** Refuses non-loopback `--host` / `--rpc` endpoints unless a `>=32`-char `chmod 0600` regular-file PSK is loaded (`O_NOFOLLOW | O_NONBLOCK` + `fstat` guards, RAII `secure_zero` memory wipe).
+  - **Domain-Separated Mutual HMAC-SHA256 Handshake (`MODCHIP_RPC_AUTH_V1`):** Fresh 256-bit OS CSPRNG nonces on both RPC (`modchip-rpc-v1:rpc:*`) and peer `comm_init` (`modchip-rpc-v1:comm:*`) channels under a monotonic 5-second Slowloris deadline, tri-state `poll()` I/O (`MSG_DONTWAIT`, zero stale-`EINTR` busy loops), and `SIGPIPE` immunity (`SIG_IGN`, `MSG_NOSIGNAL`, `SO_NOSIGPIPE`).
+  - **Blocks Upstream `GGML_OP_CUSTOM` Remote Execution:** `supports_op()` safely returns `0` with zeroed `op_params` so local CPU custom ops stay on the coordinator, while `graph_compute()` hard-rejects custom ops.
+  - **Negotiated Host-CPU Pairwise AllReduce (`-sm tensor`):** Strict contiguity & bounds checks in `comm_allreduce` / `comm_allreduce_pairwise`, negotiated `auto|f32|bf16|q8` wire codecs (overflow/NaN-safe IEEE-754 FP16 `Q8_64` codec verified across all 65,536 FP16 values + 8.4M native `_Float16` checks under ASan+UBSan), dual-stack IPv4/IPv6 `getaddrinfo`, and hard-fail on `--rpc` connection/auth errors.
+- **Python Orchestrator & CLI (`scripts/modchip_cluster.py`, `./modchip cluster`, [`docs/MULTI_NODE_CLUSTER.md`](docs/MULTI_NODE_CLUSTER.md)):**
+  - Subcommands `keygen`, `worker`, `plan`, `doctor`, `start`, `status`, `stop`, supporting Mode A (managed encrypted `--ssh-workers` tunnels, workers bound strictly `127.0.0.1`) and Mode B (trusted switched LAN with `--token-file` admission auth; post-handshake TCP frames plaintext).
+  - Default `-sm layer` pipeline split with anchored coordinator pinning (`output.weight`, `output_norm.weight`, generalized `NextN/MTP` layers `blk.<trunk>..blk.<total-1>`, exact `-ngl` math) keeps `SF1Bit-OCB` and `RouteCrack 2.0` local and cuts return wire traffic dramatically on 1 Gbps LAN while preserving native `FRACTAL_64`/`VQ3_64` worker speed.
+
+---
+
+## v4.1.1 — Security Hardening, Governance & Pinned Bootstrap (`c95c3a6d`, PRs #77–#83)
+
+Security-hardening and release-governance patch release on top of the `v4.1.0` portable binaries (the `v4.1.0` technical paper in `paper/` and portable binary assets on release `v4.1.0` remain unchanged):
+
+- **Fail-Closed SSE Gateway (#78):** Refuses to start when exposed on a non-loopback address without an explicit API key.
+- **Shell-Injection Prevention (#77):** Strict sanitization of GGUF metadata and generated launcher script paths in `install.sh` and `scripts/llama_modchip.py`.
+- **Immutable Pinned Bootstrap (#79):** Pins the curl bootstrap one-liner in `README.md` to immutable release commit `c95c3a6d` with clean-tree and atomic verification.
+- **`trust_remote_code=False` Enforcement (#80):** Disables remote model code execution across speculative scripts with a CI AST gate.
+- **Coherent Nix `flake.lock` Guard (#81) & Governance (#82):** Adds `scripts/check_flake_lock.py` to preflight alongside `SECURITY.md`, `CONTRIBUTING.md`, and issue/PR templates.
+- **Headline Benchmark Decomposition (#83):** Explicitly decomposes combined vs. single-lever effects, scope boundaries, and lossiness in `README.md`.
 
 ---
 
