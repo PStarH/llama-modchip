@@ -32,7 +32,7 @@ High-throughput CPU and hybrid inference for 3B to 763B Sparse Mixture-of-Expert
 
 ## TL;DR
 
-`llama-modchip` (`v4.2.0`, Apache 2.0) is a set of C/C++ runtime optimizations and prebuilt portable binaries layered onto `ggml-org/llama.cpp` (`0e66caddc` / `b13449`) to run 3B to 763B Sparse Mixture-of-Experts models on standard 16 to 64 GB CPU and hybrid workstations without requiring datacenter GPUs. Every release publishes reproducible SHA-256 verified binaries, raw JSON benchmark logs, a technical paper ([PDF](paper/llama-modchip-paper.pdf)), and full methodology ([`docs/BENCHMARK_METHODOLOGY.md`](docs/BENCHMARK_METHODOLOGY.md)). For the companion continual-learning research track by Paolo Colombo, see [synchopate/darwin-ood454-scorecard](https://github.com/synchopate/darwin-ood454-scorecard) and the drop-in compiled stock GGUF release [Inkling-2-Mini-Monza-RS-v3-Darwin-v71-GGUF](https://huggingface.co/Synchopate/Inkling-2-Mini-Monza-RS-v3-Darwin-v71-GGUF) (`18.20 GiB`, zero runtime hooks).
+`llama-modchip` (`v4.2.0`, Apache 2.0) is a set of C/C++ runtime optimizations and prebuilt portable binaries layered onto `ggml-org/llama.cpp` (`0e66caddc` / `b13449`) to run 3B to 763B Sparse Mixture-of-Experts models on standard 16 to 64 GB CPU and hybrid workstations without requiring datacenter GPUs. Every release publishes reproducible SHA-256 verified binaries, raw JSON benchmark logs, a technical paper ([PDF](paper/llama-modchip-paper.pdf)), and full methodology ([`docs/BENCHMARK_METHODOLOGY.md`](docs/BENCHMARK_METHODOLOGY.md)). For the companion continual-learning research track by Paolo Colombo, see [synchopate/darwin-ood454-scorecard](https://github.com/synchopate/darwin-ood454-scorecard), the drop-in frozen release [Darwin Reverse Engineering (Frozen)](https://huggingface.co/Synchopate/Darwin-Reverse-Engineering-Frozen-GGUF) (`18.20 GiB`, zero runtime hooks), and the [working Google Colab notebook](https://colab.research.google.com/github/synchopate/llama-modchip/blob/main/notebooks/darwin_re_frozen_colab.ipynb).
 
 - **Who this is for:** Engineers, researchers, and local-AI users running 16 to 64 GB laptops, desktops, Mac Studios, or small LAN clusters who want single-user interactive speeds on 30B to 763B open-weight MoE models with zero GPU or modest VRAM.
 - **Who this is NOT for:** High-concurrency multi-user production APIs (GPU clusters remain far better for batched serving) or workflows that cannot accept any quantization error relative to BF16.
@@ -133,7 +133,7 @@ Each row targets a specific host memory tier at 32K context with zero swap on a 
 | **32 GB** | **[`Qwen3.8-MaxQ-32GB`](https://huggingface.co/Synchopate/Qwen3.8-Flash-Next-MaxQ-32GB-GGUF)** | `35.71 GiB` (lazy PLE) | `28.26 GiB` (`<= 28.5` cap) | `14.58` avg / `15.31` code tok/s | NVMe `mmap` PLE with `modchip` bias loader |
 | **16 GB** | **[`Nemotron-30B-MaxQ-16GB`](https://huggingface.co/Synchopate/NVIDIA-Nemotron-3.5-30B-A3B-MaxQ-16GB-GGUF)** / `VQ3-64` | `13.30` to `14.36 GiB` | `~15.0` to `17.3 GiB` | `22.64` base / `28.20` speculative | `MaxQ-16GB` standard GGUF; `VQ3-64` uses slot `45` |
 | **16–32 GB** | **[`Inkling-2-Mini Monza-RS v3`](https://huggingface.co/Synchopate/Inkling-2-Mini-Monza-RS-v3-GGUF)** | `14.34 GiB` | Fits `24 GB` Mac / `32 GB` PC | `227.4` prefill / `13.87` decode | Standard GGUF; Apache 2.0 (`--preset monza`) |
-| **24-32 GB** | **[`Inkling-2-Mini Monza-RS v3 + Darwin v7.1`](https://huggingface.co/Synchopate/Inkling-2-Mini-Monza-RS-v3-Darwin-v71-GGUF)** | `18.20 GiB` | Fits `24-32 GB` CPU / Mac | `133.8` prefill / `11-12` agg (`-np 2`) | 100% Standard GGUF (`0` hooks; `36/36` Gen, `15/21` OOD-454 discordant, `12/21` Pass 1; full 454 open for community testing) |
+| **24-32 GB** | **[`Darwin Reverse Engineering (Frozen)`](https://huggingface.co/Synchopate/Darwin-Reverse-Engineering-Frozen-GGUF)** | `18.20 GiB` | Fits `24-32 GB` CPU / Mac | `133.8` prefill / `11-12` agg (`-np 2`) | 100% Standard GGUF (`0` hooks; `36/36` Gen, `15/21` OOD-454 discordant, `12/21` Pass 1; [Colab notebook](https://colab.research.google.com/github/synchopate/llama-modchip/blob/main/notebooks/darwin_re_frozen_colab.ipynb)) |
 | **24–64 GB** | **[`Synchopate-Qwen4-35B-A3B`](https://huggingface.co/Synchopate/Qwen4-35B-A3B-MaxQ-GGUF)** | `16.3` to `49.1 GB` | `18.52` to `38.49 GiB` | `17.06` to `28.25` tok/s | Standard GGUF (`Q8-Smart`, `AllInOne`, `SignedQ2_0`) |
 | **8 GB+** | **[`baidu/Unlimited-SVG MaxQ`](https://huggingface.co/Synchopate/Unlimited-SVG-GGUF)** | `2.22 GiB` + vision | `4.83` to `5.58 GiB` | `85.0` to `100.3` tok/s | Standard GGUF; MIT (`--preset unlimited-svg`) |
 
@@ -158,9 +158,9 @@ a8654d4d5fedf748d6f2b6404a8b7f9e19435a8aa8e2bb97ce9a66bc012c0f3a  DeepSeek-V4-Fl
 04a460cdd831002d80b2f47ec5d70e7a92227abcf0a57f31ad73fe0bd50e711f  NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64.gguf (14,282,559,040 B · types 44/45)
 3a3a09eac29b5906397ca6a93d2ff0f566fca0bdd365294d067aeb5d0ebf4a1b  NVIDIA-Nemotron-3.5-30B-A3B-Fractal-64.gguf (15,420,034,624 B · type 44)
 
-# Looped-MoE Reasoning: Inkling-2-Mini Monza-RS v3 & Compiled Darwin v7.1 (Apache 2.0)
+# Looped-MoE Reasoning: Inkling-2-Mini Monza-RS v3 & Darwin Reverse Engineering (Frozen) (Apache 2.0)
 5f1df36927b56d761ede5359c1212d8443cee8330269062c0a0a3c96ed616038  Inkling-2-Mini-Monza-RS-v3-Ultimate.gguf (15,398,405,888 B · 100% std ggml)
-2053c652f7a730eda46de88649a4024941fbe3b67c8f9bdc102a0b0c459f7767  Inkling-2-Mini-Monza-RS-v3-Darwin-v71-Q8Down.gguf (19,538,982,272 B · 100% std ggml, 0 hooks)
+2053c652f7a730eda46de88649a4024941fbe3b67c8f9bdc102a0b0c459f7767  Darwin-Reverse-Engineering-Frozen.gguf (19,538,982,272 B · 100% std ggml, 0 hooks)
 
 # Synchopate Qwen4-35B-A3B Lineup (Live Post-Dec-7 MTP Update: AllInOne, Modular, --ple Engrams, Vision mmproj)
 394541f95be770527871c91d8b4a802410bfccd8c93671a759abc966fab35ad3  Synchopate-Qwen4-35B-A3B-Q8-Smart-AllInOne.gguf
