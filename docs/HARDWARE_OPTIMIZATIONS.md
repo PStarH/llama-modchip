@@ -23,7 +23,7 @@
 ### 2.1. AMD Zen 5 (`Ryzen 9 9955HX / 9950X`, `Ryzen 7 9800X3D`, `EPYC 9005 Turin`)
 1. **Single-Cycle 512-Bit Datapath (`_mm512_rorv_epi64`, `_mm512_permutex2var_epi8`, `VPDPBUSD`, & 8-`zmm` GDN)**:
    - Unlike Zen 4 (which double-pumps 512-bit instructions across 256-bit execution units), Zen 5 executes 512-bit AVX-512 instructions in a single clock cycle.
-   - In `ggml_vec_dot_fractal_64_q8_0` (`ggml/src/ggml-cpu/quants.c`), `_mm512_rorv_epi64` (`vprorvq`) extracts the 64-bit upper bit-plane (`qh`) of `Fractal-64` (`GGML_TYPE_FRACTAL_64 = 44`) blocks in one instruction; dedicated 512-bit kernels also accelerate upstream `Q1_0 = 41` (`Qwen3.8` RaBitQ PLE), signed-scale `Q2_0 = 42`, and 36-layer multi-threaded `GATED_DELTA_NET`.
+   - In `ggml_vec_dot_fractal_64_q8_0` (`ggml/src/ggml-cpu/quants.c`), `_mm512_rorv_epi64` (`vprorvq`) extracts the 64-bit upper bit-plane (`qh`) of `Fractal-64` (`GGML_TYPE_FRACTAL_64 = 44`) blocks in one instruction; dedicated 512-bit kernels also accelerate upstream `Q1_0 = 41` (`Qwen3.8` subspace-compressed PLE), signed-scale `Q2_0 = 42`, and 36-layer multi-threaded `GATED_DELTA_NET`.
 2. **48 KB L1D Cache 3D Tiling (`TILE_I0 = 64`) & `832 B` `RouteCrack 2.0 L1 Micro-Arbiter`**:
    - Zen 5 features a `48 KB` 12-way L1D cache per core (up from `32 KB` on Zen 4). Our 3D `MUL_MAT` tiler (`ggml-cpu.c`) tiles multi-head projections (`ne02 > 1`) in `64`-row chunks, while the `832 B` (`13` cache lines) `[10 -> 16 -> 1]` SIMD Micro-Arbiter (`common/rc_arbiter_l1.h`) remains 100% L1d-resident across decode steps.
 3. **Victim-L3 Isolation (`_MM_HINT_NTA`) & `2MB` Transparent HugePages (`THP=madvise`)**:
