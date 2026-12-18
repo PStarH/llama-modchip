@@ -44,7 +44,7 @@ cd llama-modchip
 To run a standalone preset directly, pass `--preset monza` for Inkling-2-Mini or `--preset unlimited-svg` for Vision-to-SVG. On a clean Linux machine without cloning manually, run the tag-pinned bootstrap below (or set `MODCHIP_BOOTSTRAP_COMMIT=<40-hex>` to pin an exact commit). It requires `git` by default unless `MODCHIP_ALLOW_UNVERIFIED_TAR=1` is exported:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/v4.2.0/install.sh | MODCHIP_BOOTSTRAP_REF=v4.2.0 bash
+curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/a27c5638afa6c51eb00df795d71406c7fca702ca/install.sh | MODCHIP_BOOTSTRAP_COMMIT=a27c5638afa6c51eb00df795d71406c7fca702ca bash
 ```
 
 **What ships in `v4.2.0`:** Release **`v4.2.0`** rebases [`patches/llama-modchip-v4.2.0.patch`](patches/llama-modchip-v4.2.0.patch) and the prebuilt portable Linux `x86_64` binaries (`GLIBC <= 2.30`, `165/165` `test-llama-archs` PASS) onto `ggml-org/llama.cpp @ 0e66caddc` (`b13449`). It adds the **0-GPU CPU-RAM MoE Cache** (`--moe-cache-cpu-mib`, `O_DIRECT`, `classlru`, per-layer `MADV_DONTNEED`, selective dense `CPU_REPACK`) for running 763.2B `DeepSeek-V4.1-Flash-1214` (`213.45 GiB` on disk) inside `< 64 GiB` RAM, natively bakes `SF1Bit` EOS/EOM Stage-2 pinning (`96 MiB` auto-OCB threshold, exact DFlash/DSpark draft head) into the single unified patch, and includes full `v4.1.1` security hardening plus the rebased multi-node RPC cluster patch ([`patches/modchip-rpc-cluster.patch`](patches/modchip-rpc-cluster.patch)).
