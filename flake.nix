@@ -22,7 +22,6 @@
     forAllSystems = f:
       nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
-    # TODO:keep in sync with LLAMA_BUILD_NUM in scripts/build_zen5_llama.sh.
     buildNumber = "12981";
 
     bf16Variants = ["cooperlake" "zen4" "sapphirerapids"];
@@ -50,7 +49,10 @@
           version = "4.1.0";
 
           src = llama-cpp;
-          patches = [./patches/llama-modchip-v4.1.0.patch];
+          patches = [
+            ./patches/llama-modchip-v4.1.0.patch
+            ./patches/modchip-sf1bit-eos-pin.patch
+          ];
 
           nativeBuildInputs = [cmake pkg-config];
 

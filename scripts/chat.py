@@ -155,7 +155,7 @@ def detect_active_model(base_url: str) -> Tuple[str, str, str]:
         elif "vq3" in low:
             display = f"{base_clean} (284B MoE / 13.2B Active · LUT-VQ3-64 3.00-bpw + Fractal-64)"
         elif "fractal" in low:
-            display = f"{base_clean} (284B MoE / 13.2B Active · SwiGLU-H2 + Fractal-64 type 44)"
+            display = f"{base_clean} (284B MoE / 13.2B Active · Fractal-64 type 44)"
         else:
             display = f"{base_clean} (DeepSeek-V4-Flash Hybrid MLA + MoE)"
         return raw_id, display, "DeepSeek-V4-Flash"

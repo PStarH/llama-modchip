@@ -31,6 +31,7 @@ git -C "$LLAMA_SRC" worktree add --detach "$DEST" "$BASE"
 cd "$DEST"
 
 git apply "$REPO/patches/llama-modchip-v4.1.0.patch"
+git apply "$REPO/patches/modchip-sf1bit-eos-pin.patch"
 
 if [[ "${BUILD:-1}" == 0 ]]; then
     echo "[build-modchip-v3] source tree ready in $DEST (BUILD=0)" >&2

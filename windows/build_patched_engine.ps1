@@ -24,7 +24,8 @@ if (-not $SrcRoot) { $SrcRoot = Join-Path $RepoRoot "workspace" }
 
 $BaseCommit = "017c3a785bf2118947b3593f5f7696d4225f0306"
 $env:HF_UI_VERSION = "b12981"
-$PatchFile  = Join-Path $RepoRoot "patches\llama-modchip-v4.1.0.patch"
+$PatchFile   = Join-Path $RepoRoot "patches\llama-modchip-v4.1.0.patch"
+$EosPinPatch = Join-Path $RepoRoot "patches\modchip-sf1bit-eos-pin.patch"
 $LlamaDir   = Join-Path $SrcRoot "llama.cpp-src"
 $OutDir     = if ($Cuda) { Join-Path $WindowsDir "bin-modchip-cuda" } else { Join-Path $WindowsDir "bin-modchip" }
 $BuildDir   = if ($Cuda) { Join-Path $LlamaDir "build-cuda" } else { Join-Path $LlamaDir "build-mingw" }
@@ -58,13 +59,18 @@ try {
     }
     Write-Host "[*] Resetting working tree ..." -ForegroundColor Cyan
     & $git checkout -q -- .
-    foreach ($f in "ggml\src\vq3_codebook.h", "common\rc_predictor.h", "common\rc_stockfish.h", "common\rc_trie_v2.h", "common\rc_arbiter_l1.h", "common\rc_routecrack2.h", "src\llama-inkling2-fused.h", "tools\server\rc_harp_radix.h") {
+    foreach ($f in "ggml\src\vq3_codebook.h", "ggml\src\ggml-cpu\sf1bit_lmhead.h", "src\llama-sealkv.h", "src\modchip-sparse-down.h", "src\modchip-sparse-up.h", "common\rc_predictor.h", "common\rc_stockfish.h", "common\rc_trie_v2.h", "common\rc_arbiter_l1.h", "common\rc_routecrack2.h", "src\llama-inkling2-fused.h", "tools\server\rc_harp_radix.h") {
         Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $LlamaDir $f)
     }
 
     Write-Host ("[*] Applying {0} ..." -f (Split-Path -Leaf $PatchFile)) -ForegroundColor Cyan
     & $git apply $PatchFile
     if ($LASTEXITCODE -ne 0) { Fail "Patch does not apply. Expected llama.cpp at $BaseCommit." }
+    if (Test-Path $EosPinPatch) {
+        Write-Host ("[*] Applying {0} ..." -f (Split-Path -Leaf $EosPinPatch)) -ForegroundColor Cyan
+        & $git apply $EosPinPatch
+        if ($LASTEXITCODE -ne 0) { Fail "EOS-pin patch does not apply after $PatchFile." }
+    }
 
     if ($Clean -and (Test-Path $BuildDir)) { Remove-Item $BuildDir -Recurse -Force }
 

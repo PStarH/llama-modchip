@@ -33,6 +33,7 @@ LLAMA_TAG="b12981"
 LLAMA_COMMIT="017c3a785bf2118947b3593f5f7696d4225f0306"
 SCRIPT_DIR_FEDORA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATCH_V33="${SCRIPT_DIR_FEDORA}/../patches/llama-modchip-v4.1.0.patch"
+PATCH_EOS_PIN="${SCRIPT_DIR_FEDORA}/../patches/modchip-sf1bit-eos-pin.patch"
 MODEL_REPO="ggml-org/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF"
 MODEL_REV="8cd082170ed313484be1cf44f256a5caa2cfdad3"
 MODEL_FILE="NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q4_0.gguf"
@@ -110,6 +111,16 @@ build_llama() {
         if git -C "$LLAMA_DIR" apply --check "$PATCH_V33" 2>/dev/null; then
             log "applying llama-modchip-v4.1.0.patch (Qwen4 + SealKV + RouteCrack 2.0 + Split-KV + HARP-Cache v2)"
             git -C "$LLAMA_DIR" apply "$PATCH_V33"
+        fi
+    fi
+    if [[ -f "$PATCH_EOS_PIN" ]]; then
+        if git -C "$LLAMA_DIR" apply --reverse --check "$PATCH_EOS_PIN" 2>/dev/null; then
+            log "modchip-sf1bit-eos-pin.patch already applied"
+        elif git -C "$LLAMA_DIR" apply --check "$PATCH_EOS_PIN"; then
+            log "applying modchip-sf1bit-eos-pin.patch (SF1Bit EOS/special-token Stage-2 pinning)"
+            git -C "$LLAMA_DIR" apply "$PATCH_EOS_PIN"
+        else
+            die "failed to apply $PATCH_EOS_PIN onto $LLAMA_DIR"
         fi
     fi
     # The build downloads the web UI for its build number from Hugging Face. Set the version explicitly,

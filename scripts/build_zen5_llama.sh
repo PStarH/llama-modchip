@@ -16,6 +16,7 @@ export HF_UI_VERSION="${HF_UI_VERSION:-b${LLAMA_BUILD_NUM}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PATCH_FILE="${REPO_ROOT}/patches/llama-modchip-v4.1.0.patch"
+EOS_PIN_PATCH_FILE="${REPO_ROOT}/patches/modchip-sf1bit-eos-pin.patch"
 RPC_PATCH_FILE="${REPO_ROOT}/patches/modchip-rpc-cluster.patch"
 OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
@@ -91,6 +92,19 @@ else
         echo "[+] llama-modchip-v4.1.0.patch applied cleanly."
     else
         echo "[!] ERROR: Failed to apply $PATCH_FILE onto $LLAMA_DIR (expected commit $LLAMA_COMMIT)." >&2
+        exit 1
+    fi
+fi
+
+if [[ -f "$EOS_PIN_PATCH_FILE" ]]; then
+    echo "[*] Applying SF1Bit EOS/special-token Stage-2 pinning patch ($(basename "$EOS_PIN_PATCH_FILE"))..."
+    if git -C "$LLAMA_DIR" apply --reverse --check "$EOS_PIN_PATCH_FILE" 2>/dev/null; then
+        echo "[i] modchip-sf1bit-eos-pin.patch already applied cleanly in $LLAMA_DIR."
+    elif git -C "$LLAMA_DIR" apply --check "$EOS_PIN_PATCH_FILE"; then
+        git -C "$LLAMA_DIR" apply "$EOS_PIN_PATCH_FILE"
+        echo "[+] modchip-sf1bit-eos-pin.patch applied cleanly."
+    else
+        echo "[!] ERROR: Failed to apply $EOS_PIN_PATCH_FILE onto $LLAMA_DIR." >&2
         exit 1
     fi
 fi

@@ -62,6 +62,7 @@ OPSEC_FORBIDDEN_PATTERNS: list[tuple[str, str]] = [
     (r"\bsk-[A-Za-z0-9]{20,}\b", "API secret key"),
     (r"(?i)\bproxmox\b", "Hypervisor vendor name (Proxmox)"),
     (r"/usr/share/ollama\b", "Host-specific Ollama storage path"),
+    (r"/opt/models\b", "Internal model store path (/opt/models)"),
 ]
 
 
@@ -177,6 +178,10 @@ def check_version_and_build_parity(manifest: dict[str, Any], g: GateResult) -> N
             if actual_sha not in txt:
                 g.fail(f"{doc}: missing active patch SHA-256 {actual_sha[:12]}...")
 
+    # Verify additive patches/modchip-sf1bit-eos-pin.patch is wired after the base patch
+    # across all platform build scripts + flake.nix and has valid unified-diff hunks / clean apply.
+    _verify_eos_pin_patch(manifest, build_scripts, g)
+
     # flake.nix <-> flake.lock coherence (no nix required): a bumped pin with
     # a stale lock must fail here instead of breaking the Nix build silently.
     try:
@@ -189,6 +194,120 @@ def check_version_and_build_parity(manifest: dict[str, Any], g: GateResult) -> N
             g.fail(err)
     except Exception as exc:
         g.fail(f"flake.nix/flake.lock coherence check failed to run: {exc}")
+
+
+def _verify_eos_pin_patch(manifest: dict[str, Any], build_scripts: list[str], g: GateResult) -> None:
+    eos_rel = "patches/modchip-sf1bit-eos-pin.patch"
+    eos_patch = REPO_ROOT / eos_rel
+    base_name = Path(manifest["patch_file"]).name
+    if not eos_patch.exists():
+        g.fail(f"Missing required patch: {eos_rel}")
+        return
+
+    eos_txt = eos_patch.read_text(encoding="utf-8", errors="replace")
+    eos_name = eos_patch.name
+    for rel in (*build_scripts, "flake.nix"):
+        p = REPO_ROOT / rel
+        if not p.exists():
+            continue
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        if eos_name not in txt:
+            g.fail(f"{rel}: missing wiring for {eos_rel}")
+            continue
+        base_pos = txt.find(base_name)
+        eos_pos = txt.find(eos_name)
+        if base_pos != -1 and eos_pos < base_pos:
+            g.fail(f"{rel}: {eos_name} must be wired after {base_name}")
+
+    # Validate unified-diff hunk arithmetic across the entire EOS-pin patch.
+    hunk_re = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+    lines = eos_txt.splitlines(keepends=True)
+    i = 0
+    file_diffs: dict[str, str] = {}
+    cur_file: str | None = None
+    cur_buf: list[str] = []
+    hunk_count = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("diff --git "):
+            if cur_file is not None:
+                file_diffs[cur_file] = "".join(cur_buf)
+            m_f = re.match(r"^diff --git a/\S+ b/(\S+)", line)
+            cur_file = m_f.group(1) if m_f else None
+            cur_buf = [line]
+            i += 1
+            continue
+        if cur_file is not None:
+            cur_buf.append(line)
+        hm = hunk_re.match(line)
+        if hm:
+            hunk_count += 1
+            exp_old = int(hm.group(2) if hm.group(2) is not None else 1)
+            exp_new = int(hm.group(4) if hm.group(4) is not None else 1)
+            got_old = 0
+            got_new = 0
+            i += 1
+            while i < len(lines):
+                hl = lines[i]
+                if hl.startswith(("diff --git ", "@@ ")):
+                    break
+                if hl.startswith("\\"):
+                    if cur_file is not None:
+                        cur_buf.append(hl)
+                    i += 1
+                    continue
+                if hl.startswith(" "):
+                    got_old += 1
+                    got_new += 1
+                elif hl.startswith("-"):
+                    got_old += 1
+                elif hl.startswith("+"):
+                    got_new += 1
+                else:
+                    g.fail(f"{eos_rel}: unexpected line inside hunk {hunk_count}: {hl!r}")
+                    break
+                if cur_file is not None:
+                    cur_buf.append(hl)
+                i += 1
+            if got_old != exp_old or got_new != exp_new:
+                g.fail(
+                    f"{eos_rel}: hunk #{hunk_count} line-count mismatch "
+                    f"(header -{exp_old},+{exp_new} vs actual -{got_old},+{got_new})"
+                )
+            continue
+        i += 1
+    if cur_file is not None:
+        file_diffs[cur_file] = "".join(cur_buf)
+    if hunk_count == 0:
+        g.fail(f"{eos_rel}: no unified diff hunks found")
+        return
+
+    # Verify sf1bit_lmhead.h sub-patch via `git apply --check` against base patch extraction,
+    # and verify src/llama-graph.cpp context lines match base patch additions.
+    base_patch = REPO_ROOT / manifest["patch_file"]
+    if base_patch.exists():
+        base_txt = base_patch.read_text(encoding="utf-8", errors="replace")
+        sf_rel = "ggml/src/ggml-cpu/sf1bit_lmhead.h"
+        sf_base = extract_new_file_from_patch(base_txt, sf_rel)
+        if sf_base is None:
+            g.fail(f"{manifest['patch_file']}: could not extract {sf_rel} for EOS-pin apply check")
+        elif sf_rel not in file_diffs:
+            g.fail(f"{eos_rel}: missing diff section for {sf_rel}")
+        elif shutil.which("git"):
+            with tempfile.TemporaryDirectory() as td:
+                td_p = Path(td)
+                target = td_p / sf_rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(sf_base, encoding="utf-8")
+                run_cmd(["git", "init", "-q"], cwd=td_p)
+                sub_patch = td_p / "sf1bit.patch"
+                sub_patch.write_text(file_diffs[sf_rel], encoding="utf-8")
+                chk = run_cmd(["git", "apply", "--check", str(sub_patch)], cwd=td_p)
+                if chk.returncode != 0:
+                    g.fail(f"{eos_rel}: `git apply --check` failed on {sf_rel}: {chk.stderr.strip()}")
+        for req_ctx in ("const bool is_mtp_graph = (cparams.ctx_type == LLAMA_CONTEXT_TYPE_MTP);", "res->op_params[14] = k_top;"):
+            if req_ctx not in base_txt or req_ctx not in eos_txt:
+                g.fail(f"{eos_rel}: missing expected llama-graph.cpp context '{req_ctx}'")
 
 
 # ---------------------------------------------------------------------------
@@ -374,7 +493,45 @@ def nested_get(data: dict[str, Any], dotted_key: str) -> Any:
     return cur
 
 
+def _is_raw_fs_path(val: str) -> bool:
+    return (
+        val.startswith(("/", "~/"))
+        or "\\" in val
+        or bool(re.match(r"^[A-Za-z]:[/\\]", val))
+    )
+
+
+def _walk_json_paths(obj: Any, prefix: str = "") -> list[tuple[str, str]]:
+    hits: list[tuple[str, str]] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            full = f"{prefix}.{k}" if prefix else str(k)
+            if k in ("server_model_id", "model_path") and isinstance(v, str):
+                hits.append((full, v))
+            else:
+                hits.extend(_walk_json_paths(v, full))
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            hits.extend(_walk_json_paths(item, f"{prefix}[{idx}]"))
+    return hits
+
+
 def check_benchmarks_vs_docs(manifest: dict[str, Any], g: GateResult) -> None:
+    results_dir = REPO_ROOT / "benchmarks/results"
+    if results_dir.exists():
+        for jp in sorted(results_dir.glob("*.json")):
+            rel_j = jp.relative_to(REPO_ROOT).as_posix()
+            try:
+                raw_j = json.loads(jp.read_text(encoding="utf-8"))
+            except Exception as exc:
+                g.fail(f"{rel_j}: invalid JSON ({exc})")
+                continue
+            for key_path, val in _walk_json_paths(raw_j):
+                if _is_raw_fs_path(val):
+                    g.fail(
+                        f"{rel_j}: '{key_path}' contains raw filesystem path '{val}' (sanitize to filename)"
+                    )
+
     rc2_wkeys = (
         "w1_claude_refactor",
         "w2_claude_multitool_json",

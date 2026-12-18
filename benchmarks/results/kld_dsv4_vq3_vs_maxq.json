@@ -158,7 +158,7 @@
         "probe": "Go_Context_Cancel",
         "kld_nats": 1.650483,
         "matched_prefix_steps": 1,
-        "ref_top1": "\u53d6\u6d88",
+        "ref_top1": "取消",
         "cand_top1": " cancel",
         "top1_match": false,
         "top5_match": true
@@ -258,7 +258,7 @@
         "kld_nats": 1.730172,
         "matched_prefix_steps": 1,
         "ref_top1": "0",
-        "cand_top1": "\u5ef6\u8fdf",
+        "cand_top1": "延迟",
         "top1_match": false,
         "top5_match": false
       },

@@ -242,6 +242,21 @@ class ClusterSecurityTest(unittest.TestCase):
             self.assertNotIn("MODCHIP_RPC_TOKEN", env)
             self.assertNotIn("MODCHIP_RPC_TOKEN_FILE", env)
 
+    def test_cluster_gateway_env_overrides_stale_llama_backend_url(self):
+        with mock.patch.dict(os.environ, {
+            "LLAMA_BACKEND_URL": "http://127.0.0.1:9999",
+            "UPSTREAM_BASE": "http://127.0.0.1:9998",
+            "MODCHIP_RPC_TOKEN": "secret" * 12,
+            "MODCHIP_RPC_TOKEN_FILE": "/tmp/x",
+        }):
+            gw_env = cl._build_cluster_gateway_env("http://127.0.0.1:8789", 8787)
+            self.assertEqual(gw_env["LLAMA_BACKEND_URL"], "http://127.0.0.1:8789")
+            self.assertEqual(gw_env["UPSTREAM_BASE"], "http://127.0.0.1:8789")
+            self.assertEqual(gw_env["GATEWAY_HOST"], "127.0.0.1")
+            self.assertEqual(gw_env["GATEWAY_PORT"], "8787")
+            self.assertNotIn("MODCHIP_RPC_TOKEN", gw_env)
+            self.assertNotIn("MODCHIP_RPC_TOKEN_FILE", gw_env)
+
     def test_pid_reuse_guard_refuses_mismatched_process(self):
         # P1-7: Spawn a benign sleep process and ensure mismatched start_ticks / exe_hint is NOT killed
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])

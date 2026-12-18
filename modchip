@@ -180,13 +180,16 @@ find_any_active_endpoint() {
         return 0
     fi
     if [[ "$GATEWAY_HOST" != "127.0.0.1" ]] && is_port_up "$GATEWAY_PORT" "$GATEWAY_HOST"; then
-        echo "http://${GATEWAY_HOST}:${GATEWAY_PORT}"
+        local gw_ep_host="$GATEWAY_HOST"
+        [[ "$gw_ep_host" == "0.0.0.0" ]] && gw_ep_host="127.0.0.1"
+        echo "http://${gw_ep_host}:${GATEWAY_PORT}"
         return 0
     fi
     for p in "$GATEWAY_PORT" "$SERVER_PORT" 8080 8001; do
         if is_port_up "$p" "$GATEWAY_HOST"; then
             local h="$GATEWAY_HOST"
             [[ "$p" == "$SERVER_PORT" ]] && h="$SERVER_HOST"
+            [[ "$h" == "0.0.0.0" ]] && h="127.0.0.1"
             echo "http://${h}:${p}"
             return 0
         fi
@@ -264,7 +267,10 @@ cmd_start() {
                     echo $! > "$SERVER_PID_FILE"
                 fi
                 if ! is_port_up "$GATEWAY_PORT" "$GATEWAY_HOST"; then
-                    GATEWAY_HOST="$GATEWAY_HOST" GATEWAY_PORT="$GATEWAY_PORT" UPSTREAM_BASE="http://${SERVER_HOST}:${SERVER_PORT}" \
+                    local mac_backend_host="$SERVER_HOST"
+                    [[ "$mac_backend_host" == "0.0.0.0" ]] && mac_backend_host="127.0.0.1"
+                    GATEWAY_HOST="$GATEWAY_HOST" GATEWAY_PORT="$GATEWAY_PORT" UPSTREAM_BASE="http://${mac_backend_host}:${SERVER_PORT}" \
+                        LLAMA_BACKEND_URL="http://${mac_backend_host}:${SERVER_PORT}" \
                         nohup "${REPO_ROOT}/apple-silicon/run-gateway.sh" > "${WORKSPACE_DIR}/logs/gateway.log" 2>&1 &
                     echo $! > "$GATEWAY_PID_FILE"
                 fi
@@ -394,13 +400,17 @@ cmd_start() {
     else
         start_gw=1
     fi
+    local gw_pid_launched=""
     if [[ "$start_gw" -eq 1 ]]; then
-        export LLAMA_BACKEND_URL="http://${SERVER_HOST}:${SERVER_PORT}"
+        local backend_host="$SERVER_HOST"
+        [[ "$backend_host" == "0.0.0.0" ]] && backend_host="127.0.0.1"
+        export LLAMA_BACKEND_URL="http://${backend_host}:${SERVER_PORT}"
         export GATEWAY_HOST="${GATEWAY_HOST}"
         export GATEWAY_PORT="${GATEWAY_PORT}"
         echo "${GATEWAY_HOST}" > "$GATEWAY_HOST_FILE"
         nohup python3 "${REPO_ROOT}/gateway/sse_gateway.py" "${GATEWAY_PORT}" > "${WORKSPACE_DIR}/logs/gateway.log" 2>&1 &
-        echo $! > "$GATEWAY_PID_FILE"
+        gw_pid_launched=$!
+        echo "$gw_pid_launched" > "$GATEWAY_PID_FILE"
     fi
 
     local probe_server_host="$SERVER_HOST"
@@ -431,10 +441,30 @@ cmd_start() {
         return 1
     fi
 
+    if [[ "$start_gw" -eq 1 && -n "$gw_pid_launched" ]]; then
+        for _ in $(seq 1 15); do
+            if ! kill -0 "$gw_pid_launched" 2>/dev/null; then
+                break
+            fi
+            if is_port_up "$GATEWAY_PORT" "$GATEWAY_HOST"; then
+                break
+            fi
+            sleep 0.1
+        done
+        if ! kill -0 "$gw_pid_launched" 2>/dev/null; then
+            echo -e "${YELLOW}[!] Agentic SSE Gateway (pid ${gw_pid_launched}) exited during startup (fail-closed). Last log lines:${RESET}" >&2
+            tail -n 25 "${WORKSPACE_DIR}/logs/gateway.log" >&2 2>/dev/null || true
+            rm -f "$GATEWAY_PID_FILE" "$GATEWAY_HOST_FILE"
+            return 1
+        fi
+    fi
+
+    local gw_display_host="$GATEWAY_HOST"
+    [[ "$gw_display_host" == "0.0.0.0" ]] && gw_display_host="127.0.0.1"
     echo -e "${BOLD}${GREEN}╔══════════════════════════════════════════════════════════════════════════════╗${RESET}"
     echo -e "${BOLD}${GREEN}║   llama-modchip v4.1.0 is LIVE — Choose how you want to interact:            ║${RESET}"
     echo -e "${BOLD}${GREEN}╠══════════════════════════════════════════════════════════════════════════════╣${RESET}"
-    echo -e "  🌐 ${BOLD}Live Web Chat & Telemetry HUD${RESET} : ${CYAN}http://${GATEWAY_HOST}:${GATEWAY_PORT}${RESET}"
+    echo -e "  🌐 ${BOLD}Live Web Chat & Telemetry HUD${RESET} : ${CYAN}http://${gw_display_host}:${GATEWAY_PORT}${RESET}"
     echo -e "  💬 ${BOLD}Interactive Terminal Chat${RESET}     : ${GREEN}./modchip chat${RESET}"
     echo -e "  📊 ${BOLD}Run 2-Stage Speed Benchmark${RESET}   : ${GREEN}./modchip bench${RESET}"
     echo -e "  🤖 ${BOLD}Launch Claude Code Agent CLI${RESET}  : ${GREEN}./modchip claude${RESET}"
@@ -589,13 +619,13 @@ cmd_claude() {
     if [[ "$raw_model" == *[Qq]wen3.8* || "$raw_model" == *[Qq]wen38* ]]; then
         if [[ "$raw_model" == *32[Gg][Bb]* && "$raw_model" == *[Aa]blit* ]]; then
             model_id="Qwen3.8-Flash-Next-MaxQ-32GB-Abliterated"
-            model_banner="Qwen3.8-Flash-Next-MaxQ-32GB-Abliterated (176.5B (5B Active) · 24.98 GiB + Lazy PLE · v3.0-r2 Heretic-2 · 0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
+            model_banner="Qwen3.8-Flash-Next-MaxQ-32GB-Abliterated (176.5B (5B Active) · 24.98 GiB + Lazy PLE · Opt-In Uncensored · 0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
         elif [[ "$raw_model" == *32[Gg][Bb]* ]]; then
             model_id="Qwen3.8-Flash-Next-MaxQ-32GB"
             model_banner="Qwen3.8-Flash-Next-MaxQ-32GB (176.5B (5B Active) · 24.98 GiB + Lazy PLE · RouteCrack 2.0)"
         elif [[ "$raw_model" == *[Aa]blit* ]]; then
             model_id="Qwen3.8-Flash-Next-MaxQ-64GB-Abliterated"
-            model_banner="Qwen3.8-Flash-Next-MaxQ-64GB-Abliterated (176.5B (5B Active) · 53.99 GiB Full-RAM · v3.0-r2 Heretic-2 · 0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
+            model_banner="Qwen3.8-Flash-Next-MaxQ-64GB-Abliterated (176.5B (5B Active) · 53.99 GiB Full-RAM · Opt-In Uncensored · 0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
         else
             model_id="Qwen3.8-Flash-Next-MaxQ-64GB"
             model_banner="Qwen3.8-Flash-Next-MaxQ-64GB (176.5B (5B Active) · 53.99 GiB Full-RAM · RouteCrack 2.0)"

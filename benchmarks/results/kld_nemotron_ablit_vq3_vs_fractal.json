@@ -247,8 +247,8 @@
         "probe": "Compiler_SSA_Phi",
         "kld_nats": 3e-06,
         "matched_prefix_steps": 4,
-        "ref_top1": "\ufffd",
-        "cand_top1": "\ufffd",
+        "ref_top1": "�",
+        "cand_top1": "�",
         "top1_match": true,
         "top5_match": true
       },

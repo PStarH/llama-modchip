@@ -242,6 +242,44 @@ def _copy_file_secure_0600(src_path: str, dst_path: str) -> None:
                 pass
 
 
+def _is_safe_slot0_snapshot(path: str) -> bool:
+    """Validate pre-existing Slot 0 snapshot with os.lstat (regular file, UID match, mode 0600 max)."""
+    import stat as _stat
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return (
+        _stat.S_ISREG(st.st_mode)
+        and st.st_uid == _EUID
+        and (st.st_mode & 0o077) == 0
+    )
+
+
+def _write_warmup_payload_secure(path: str, payload: dict) -> None:
+    """Write captured warmup payload without following symlinks, enforcing regular file, UID, and 0600."""
+    import stat as _stat
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    open_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, open_flags, 0o600)
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode) or st.st_uid != _EUID:
+            raise PermissionError(f"Unsafe warmup payload target: {path}")
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as wf:
+            fd = -1
+            json.dump(payload, wf)
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
 def _ensure_slot0_restored(target_upstream: str) -> None:
     """Auto-restores the per-UID Slot 0 snapshot (22.2K tokens for Nemotron or 2.94K compact tokens for DeepSeek-V4) in ~19-32 ms if Slot 0 is cold or was evicted."""
     ws_dir = _resolve_workspace_dir()
@@ -250,7 +288,11 @@ def _ensure_slot0_restored(target_upstream: str) -> None:
     shm_snap = f"/dev/shm/{uid_snap_name}"
     restore_filename = uid_snap_name
     custom_cache_dir = os.environ.get("MODCHIP_CACHE_DIR", "")
-    if not os.path.exists(shm_snap):
+    if os.path.lexists(shm_snap):
+        if not _is_safe_slot0_snapshot(shm_snap):
+            print(f"[Gateway] [Slot0-Guard] Refusing unsafe pre-existing SHM snapshot: {shm_snap}", flush=True)
+            return
+    else:
         for disk_cand in (
             os.path.join(custom_cache_dir, SLOT0_SNAPSHOT_NAME) if custom_cache_dir else "",
             os.path.join(ws_dir, "cache", SLOT0_SNAPSHOT_NAME),
@@ -266,11 +308,11 @@ def _ensure_slot0_restored(target_upstream: str) -> None:
                     pass
                 break
 
-    if not os.path.exists(shm_snap) and custom_cache_dir and os.path.exists(os.path.join(custom_cache_dir, SLOT0_SNAPSHOT_NAME)):
+    if not os.path.lexists(shm_snap) and custom_cache_dir and os.path.exists(os.path.join(custom_cache_dir, SLOT0_SNAPSHOT_NAME)):
         shm_snap = os.path.join(custom_cache_dir, SLOT0_SNAPSHOT_NAME)
         restore_filename = SLOT0_SNAPSHOT_NAME
 
-    if not os.path.exists(shm_snap):
+    if not _is_safe_slot0_snapshot(shm_snap):
         return
 
     min_tok_threshold = 2500 if "dsv4" in SLOT0_SNAPSHOT_NAME.lower() else 21500
@@ -2186,20 +2228,17 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     and "system" in data
                     and "tools" in data
                     and len(data["tools"]) >= 40
-                    and not os.path.exists(_warmup_path)
+                    and not os.path.lexists(_warmup_path)
                 ):
                     try:
-                        os.makedirs(os.path.dirname(_warmup_path), mode=0o700, exist_ok=True)
-                        _wfd = os.open(_warmup_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                        with os.fdopen(_wfd, "w", encoding="utf-8") as _wf:
-                            json.dump({
-                                "model": resolved_model,
-                                "system": data["system"],
-                                "_ preserved_memory": extracted_memory_blocks,
-                                "tools": data["tools"],
-                                "messages": [{"role": "user", "content": "ping"}],
-                                "max_tokens": 1
-                            }, _wf)
+                        _write_warmup_payload_secure(_warmup_path, {
+                            "model": resolved_model,
+                            "system": data["system"],
+                            "_ preserved_memory": extracted_memory_blocks,
+                            "tools": data["tools"],
+                            "messages": [{"role": "user", "content": "ping"}],
+                            "max_tokens": 1
+                        })
                         print(f"[Gateway] [HARP-Prewarm] Captured raw Claude Code base payload to {_warmup_path} (mode 0600)", flush=True)
                     except Exception as _werr:
                         print(f"[Gateway] [HARP-Prewarm] Notice: {_werr}", flush=True)

@@ -219,6 +219,19 @@ bool is_pinned(const PinDecoded & p, int32_t id) {
     return false;
 }
 
+struct PinCacheKey {
+    const MockVocab * vocab   = nullptr;
+    int32_t           n_vocab = 0;
+    int32_t           eos     = kTokenNull;
+    int32_t           eot     = kTokenNull;
+    int32_t           eom     = kTokenNull;
+    int32_t           bos     = kTokenNull;
+    bool operator==(const PinCacheKey & o) const {
+        return vocab == o.vocab && n_vocab == o.n_vocab &&
+               eos == o.eos && eot == o.eot && eom == o.eom && bos == o.bos;
+    }
+};
+
 // Verify Step-3 dedup merge produces strictly unique Stage-2 IDs and preserves all top-K + pinned IDs.
 std::vector<int32_t> merge_stage2(const std::vector<int32_t> & topk, const PinDecoded & pin) {
     std::vector<int32_t> out = topk;
@@ -228,7 +241,7 @@ std::vector<int32_t> merge_stage2(const std::vector<int32_t> & topk, const PinDe
         uint64_t pin_seen[(kMaxPinTotal + 63) / 64] = { 0 };
         for (int32_t id : topk) {
             int32_t pidx = -1;
-            if (id < pin.lo_cnt) pidx = id;
+            if (id >= 0 && id < pin.lo_cnt) pidx = id;
             else if (id >= pin.rng_beg && id < pin.rng_end) pidx = pin.lo_cnt + (id - pin.rng_beg);
             else {
                 for (int32_t k = 0; k < pin.n_ids; ++k) {
@@ -356,6 +369,22 @@ int main() {
         assert(p.lo_cnt == 256 && is_pinned(p, 11) && !is_pinned(p, 256));
     }
 
-    std::printf("test_sf1bit_pin: ALL 7 TOKENIZER & STAGE-2 DEDUP TESTS PASSED!\n");
+    // 8. Negative top-k candidate guard (id < 0 must NOT underflow pin_seen bitmask under ASan/UBSan)
+    //    and eom cache-key sensitivity (same vocab ptr/n_vocab/eos/eot/bos, different eom must miss cache).
+    {
+        MockVocab v;
+        v.init(131072, 11, 2, 70000);
+        build_pin_op_params(v, 131072, op);
+        PinDecoded p = decode_pin_op_params(op, 131072);
+        assert(is_pinned(p, 70000));
+        auto merged = merge_stage2({-1, 11, 500}, p);
+        assert(!merged.empty() && merged[0] == -1);
+
+        PinCacheKey k1{&v, v.n_tok, v.eos, v.eot, 70000, 1};
+        PinCacheKey k2{&v, v.n_tok, v.eos, v.eot, 70001, 1};
+        assert(!(k1 == k2));
+    }
+
+    std::printf("test_sf1bit_pin: ALL 8 TOKENIZER, CACHE-KEY & STAGE-2 DEDUP TESTS PASSED!\n");
     return 0;
 }

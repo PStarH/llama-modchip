@@ -114,10 +114,15 @@ if [[ -z "$SCRIPT_SOURCE" ]] || [[ ! -f "$(dirname "$SCRIPT_SOURCE")/patches/lla
         mv "$TMP_CLONE_DIR" ./llama-modchip
         trap - EXIT
     else
-        # No git: download into a temporary directory and move atomically so a
-        # failed transfer never leaves an empty ./llama-modchip blocking retries.
-        # Note: GitHub does not guarantee a stable SHA-256 for generated
-        # archives, so prefer the git path when available.
+        if [[ "${MODCHIP_ALLOW_UNVERIFIED_TAR:-0}" != "1" ]]; then
+            echo " [!] 'git' is required to verify the pinned release (${BOOTSTRAP_LABEL})." >&2
+            echo "     Install git and retry, or set MODCHIP_ALLOW_UNVERIFIED_TAR=1 to allow unverified tarball download." >&2
+            exit 1
+        fi
+        # Explicit opt-in fallback (MODCHIP_ALLOW_UNVERIFIED_TAR=1): download into a
+        # temporary directory and move atomically so a failed transfer never leaves
+        # an empty ./llama-modchip blocking retries. GitHub does not guarantee a
+        # stable SHA-256 for generated tarballs, so prefer git whenever possible.
         TMP_EXTRACT_DIR="$(mktemp -d "${PWD}/.llama-modchip-extract.XXXXXX")"
         trap 'rm -rf "${TMP_EXTRACT_DIR:-}"' EXIT
         curl -fsSL "$BOOTSTRAP_ARCHIVE_URL" \
@@ -241,7 +246,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -h|--help)
-            sed -n '2,28p' "$0"
+            sed -n '2,32p' "$0"
             exit 0
             ;;
         *)
@@ -410,7 +415,7 @@ if [[ "$MODEL_EXPLICIT" == "0" && -z "$MODEL_PRESET" ]]; then
         echo "  1) Qwen3.8-Flash-Next-MaxQ-64GB                 [176.5B (5B Active) · 53.99 GiB · 2 shards]"
         echo "     Default 64GB Flagship (15.34–21.38 t/s RouteCrack 2.0 · PPL 3.43 · 100% std ggml)"
         echo "  2) Qwen3.8-Flash-Next-MaxQ-64GB-Abliterated     [176.5B (5B Active) · 53.99 GiB · 2 shards]"
-        echo "     [OPT-IN UNCENSORED] 64GB v3.0-r2 Heretic-2 (0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
+        echo "     [OPT-IN UNCENSORED] 64GB Opt-In Uncensored (0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
         echo "  3) DeepSeek-V4-Flash-0731-MaxQ-v4               [284B MoE · 57.99 GiB · 3 shards]"
         echo "     284B-A13B Alternative (RouteCrack 2.0 Heavy-MoE Arbiter · 100% std ggml)"
         echo ""
@@ -418,7 +423,7 @@ if [[ "$MODEL_EXPLICIT" == "0" && -z "$MODEL_PRESET" ]]; then
         echo "  4) Qwen3.8-Flash-Next-MaxQ-32GB                 [176.5B (5B Active) · 24.98 GiB + 10.73 GiB PLE]"
         echo "     Default 32GB Flagship (27.44 GiB peak RSS + lazy NVMe PLE · RouteCrack 2.0)"
         echo "  5) Qwen3.8-Flash-Next-MaxQ-32GB-Abliterated     [176.5B (5B Active) · 24.98 GiB + 10.73 GiB PLE]"
-        echo "     [OPT-IN UNCENSORED] 32GB v3.0-r2 Heretic-2 (0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
+        echo "     [OPT-IN UNCENSORED] 32GB Opt-In Uncensored (0.0818 KLD + blk.48 MTP · RouteCrack 2.0)"
         echo ""
         echo "  [16 GB RAM TIER]"
         echo "  6) NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64           [30B MoE · 13.30 GiB · v3.1 CPU-Turbo]"
@@ -505,7 +510,7 @@ else
             MODEL_PRESET="qwen38-64gb-ablit"
             MODEL_FAMILY="qwen38"
             IS_ABLITERATED=1
-            MODEL_LABEL="Qwen3.8-Flash-Next-MaxQ-64GB-Abliterated (176.5B (5B Active) · 53.99 GiB · v3.0-r2 Heretic-2 · 0.0818 KLD + blk.48 MTP · 2 shards)"
+            MODEL_LABEL="Qwen3.8-Flash-Next-MaxQ-64GB-Abliterated (176.5B (5B Active) · 53.99 GiB · Opt-In Uncensored · 0.0818 KLD + blk.48 MTP · 2 shards)"
             MODEL_REPO="Synchopate/Qwen3.8-Flash-Next-MaxQ-64GB-Abliterated-GGUF"
             MODEL_REV="0a7cac7fdf7d8c299a5e3979ef79680cfa21b585"
             MODEL_SUBDIR="qwen38-maxq-64gb-ablit"
@@ -559,7 +564,7 @@ else
             MODEL_PRESET="qwen38-32gb-ablit"
             MODEL_FAMILY="qwen38"
             IS_ABLITERATED=1
-            MODEL_LABEL="Qwen3.8-Flash-Next-MaxQ-32GB-Abliterated (176.5B (5B Active) · 24.98 GiB Shard 1 + Lazy PLE · v3.0-r2 Heretic-2 · 0.0818 KLD + blk.48 MTP)"
+            MODEL_LABEL="Qwen3.8-Flash-Next-MaxQ-32GB-Abliterated (176.5B (5B Active) · 24.98 GiB Shard 1 + Lazy PLE · Opt-In Uncensored · 0.0818 KLD + blk.48 MTP)"
             MODEL_REPO="Synchopate/Qwen3.8-Flash-Next-MaxQ-32GB-Abliterated-GGUF"
             MODEL_REV="a3b3ddaf955e7f11f6d487cbe9bddf0454ce83b9"
             MODEL_SUBDIR="qwen38-maxq-32gb-ablit"
@@ -1417,7 +1422,9 @@ set -euo pipefail
 
 if [[ -z "\${SERVER_HOST:-}" ]]; then export SERVER_HOST=${SERVER_HOST_Q}; fi
 if [[ -z "\${SERVER_PORT:-}" ]]; then export SERVER_PORT=${SERVER_PORT_Q}; fi
-export LLAMA_BACKEND_URL="\${LLAMA_BACKEND_URL:-http://\${SERVER_HOST}:\${SERVER_PORT}}"
+_CONNECT_SERVER_HOST="\${SERVER_HOST}"
+[[ "\${_CONNECT_SERVER_HOST}" == "0.0.0.0" ]] && _CONNECT_SERVER_HOST="127.0.0.1"
+export LLAMA_BACKEND_URL="\${LLAMA_BACKEND_URL:-http://\${_CONNECT_SERVER_HOST}:\${SERVER_PORT}}"
 if [[ -z "\${GATEWAY_HOST:-}" ]]; then export GATEWAY_HOST=${GATEWAY_HOST_Q}; fi
 if [[ -z "\${GATEWAY_PORT:-}" ]]; then export GATEWAY_PORT=${GATEWAY_PORT_Q}; fi
 echo "[*] Starting Agentic SSE Gateway & Live Web UI on http://\${GATEWAY_HOST}:\${GATEWAY_PORT} -> Backend \${LLAMA_BACKEND_URL}..."

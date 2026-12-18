@@ -571,19 +571,16 @@ Measured directly on `Qwen3-30B-A3B-Q4_K_M` (`17.28 GiB`) on the `Ryzen 9 9955HX
 
 ### 3.12. Optimization 12: Fitting a `284.33B` Frontier MoE (`DeepSeek-V4-Flash`, `13.17B` Active) in `< 60 GiB` RAM at `256K` Context
 
-Scaling CPU inference from a `30B` MoE (`3.0B` active) to **`DeepSeek-V4-Flash` (`284.33B` total parameters, `43` layers — `3` deterministic hash-routed + `40` learned-router — `256` routed experts + `1` shared expert per layer, `13.17B` active parameters, Multi-Head Latent Attention + Indexer Compressors)** targeting the **`64 GB` DDR5 CPU tier** (`~60.3–60.7 GiB` working set at `-c 32768`, needing `>= 61 GiB` free RAM for zero-refault bare-metal residency; completes cold-cache `60.0 GiB` cgroup without OOM/swap via `10.7–30.7 GiB`/run host-ZFS-ARC-backed file reclaim in [`benchmarks/results/dsv4_64gb_cgroup60g_v311.json`](benchmarks/results/dsv4_64gb_cgroup60g_v311.json)) introduces three new physical walls:
+Scaling CPU inference from a `30B` MoE (`3.0B` active) to **`DeepSeek-V4-Flash` (`284.33B` total parameters, `43` layers — `3` deterministic hash-routed + `40` learned-router — `256` routed experts + `1` shared expert per layer, `13.17B` active parameters, Multi-Head Latent Attention + Indexer Compressors)** targeting the **`64 GB` DDR5 CPU tier** (`~60.3–60.7 GiB` working set at `-c 32768`, needing `>= 61 GiB` free RAM for zero-refault bare-metal residency; completes cold-cache `60.0 GiB` cgroup without OOM/swap via `10.7–30.7 GiB`/run parent host page-cache-backed file reclaim in [`benchmarks/results/dsv4_64gb_cgroup60g_v311.json`](benchmarks/results/dsv4_64gb_cgroup60g_v311.json)) introduces three new physical walls:
 1. **The `64 GiB` Physical RAM Cliff**: Even in Unsloth's aggressive `UD-IQ1_S` (`1.5625 bpw` bulk MoE), the 4-shard source `DeepSeek-V4-Flash` checkpoint occupies **`76.87 GiB` (`82.54 GB`)** on disk (`IQ2_XXS` is `~85+ GiB`), which our pipeline compacts into `3` GGUF shards totaling **`56.40–56.93 GiB`**, otherwise exceeding a `64 GiB` container/workstation before allocating a single byte of `256K` KV cache or compute buffers.
 2. **The 256-Expert SwiGLU Degradation Wall**: Naive uncalibrated `IQ1_S` (`1.5625 bpw`) quantization across all 256 routed experts collapses SwiGLU gating accuracy because high-norm activation channels in $W_{\text{gate}}^{(e)} \odot W_{\text{up}}^{(e)}$ are quantized with uniform MSE weight.
 3. **3D Multi-Head `wo_a` L1D Thrashing & MLA Sparse Gather Stalls**: DeepSeek-V4's 3D attention output projection (`wo_a`, `ne02 > 1`) overflows the `48 KB` Zen 5 L1D cache when tiled over `i01` (`TILE_I1 = 32`), and its sparse indexer attention mask (`csa_top_k_mask`) gathers non-contiguous historical latent rows from DDR5.
 
 We solve all three walls in the unified [`patches/llama-modchip-v4.1.0.patch`](patches/llama-modchip-v4.1.0.patch) runtime (paired with donor-free `DeepSeek-V4-Flash-0731-MaxQ-v4` `57.99 GiB` 100% standard `ggml` ConeCollapse + FP64 Woodbury DualGram, superseding historical `v2.4` transcoding):
 
-#### 1. Donor-Free ConeCollapse + Woodbury DualGram (`MaxQ-v4` `57.99 GiB`) & Analytical Second-Order `SwiGLU-H2`
+#### 1. Donor-Free ConeCollapse + Woodbury DualGram (`MaxQ-v4` `57.99 GiB`) & Sensitivity-Tiered MoE Compression
 - **Donor-Free `MaxQ-v4` (`57.99 GiB`, 100% Standard `ggml` tensor types):** Quantizes all `1,362` tensors directly from `deepseek-ai/DeepSeek-V4-Flash-0731` with zero custom types (`9` full-width $K=2048$ anchor layers + `34` $K=1792$ ConeCollapse layers with shrunk centroid bias `GGML_OP_ADD_ID` requiring `llama-modchip v3.1.1+` + FP64 Woodbury DualGram $N_C=384$), reaching `6.8592` 51-chunk (`6.8471` unseen 49-chunk) `wiki-alt.txt` PPL across CPU, Apple Metal, CUDA, and Vulkan via `llama-modchip`. *(Note: the historical `27.0 tok/s` Apple M5 Max measurement in [`apple-silicon/results/dsv4-m5max.md`](apple-silicon/results/dsv4-m5max.md) was collected on the earlier withdrawn `DeepSeek-V4-Fractal` `56.56 GiB` build, not `MaxQ-v4`.)*
-- **Closed-Form `SwiGLU-H2` Hessian Diagonal (Analytical Second-Order Importance):**
-  For each expert $e \in \{0\dots 255\}$ and intermediate channel $j \in \{0\dots d_{\text{ff}}-1\}$, the SwiGLU output enters `ffn_down_exps` as $h_{e,j}(x) = \text{SiLU}(w_{\text{gate},e,j}^\top x) \cdot (w_{\text{up},e,j}^\top x)$. Under isotropic unit-variance input activations, the expected second moment of channel $j$—which scales the second-order quantization error of row $j$ in `ffn_down_exps`—is proportional to the product of the squared row norms of the paired Gate and Up slices:
-  $$I_{e,j} = \left\|W_{\text{gate}}^{(e)}[j,:]\right\|_2^2 \cdot \left\|W_{\text{up}}^{(e)}[j,:]\right\|_2^2$$
-  Sensitivity-anchored layers (`{0, 1, 26, 28, 41, 42}` in `IQ2_XXS`, `{2, 4, 5, 8, 27, 30, 32, 40}` in `IQ1_M`) preserve critical early/late routing layers, while bulk routed expert layers compress cleanly to `IQ1_S` (`1.5625 bpw`).
+- **Sensitivity-Tiered Routed Expert Allocation:** Boundary and high-sensitivity routing layers retain higher-precision allocations (`IQ2_XXS` / `IQ1_M`), while bulk interior routed expert tensors compress cleanly to `IQ1_S` (`1.5625 bpw`) without donor mixing.
 - **Block-64 `Fractal-64` (`GGML_TYPE_FRACTAL_64 = 44`, `3.75 bpw`)**:
   Encodes `64` weights in `30 bytes` (`block_fractal_64`, `-55.9%` vs `Q8_0`), supporting both CPU SIMD and register-tiled Apple Metal GPU kernels without colliding with upstream `GGML_TYPE_Q2_0 = 42`.
 
@@ -700,27 +697,7 @@ However, pushing dynamic pruning one step further—down to **Top-2 (`LLAMA_MOE_
 
 ---
 
-## 6. Frontier Capability Validation & External Cognitive Memory (Experience Replay)
-
-A fast model is useless if optimizations degrade its reasoning, or if a compact 30B parameter budget lacks deep domain recall. To close the parametric knowledge gap between a local 30B MoE (3.0B active parameters) and 500B+ frontier cloud models without retraining weights, the CPU engine is coupled with an **External Cognitive Memory / Experience Replay Layer** (an on-premises ACT-R cognitive graph and episodic reinforcement learning store containing **14,141 structured memories**: 2,544 semantic subsystem invariants, 1,720 procedural exploitation/remediation workflows, and 7,930 verified empirical execution traces, queried in **< 15 ms** over local SQLite FTS).
-
-The optimized **Nemotron 3.5 Lightning 30B-A3B (`Q4_0`)** was evaluated across **4 real-world Linux Kernel & Systems Code Auditing cases**, comparing 6 configurations head-to-head:
-
-| Systems & Kernel Code Auditing Benchmark | Weight | `Qwen3-30B` (Old Base) | `Domain QLoRA` (`Qwen3-30B`) | `Qwen 3.5 MoE` (36B SSM) | **`Nemotron 3.5 MoE` (Standalone CPU)** | **`Local 30B + Cognitive Memory (RL Replay)`** | `Frontier Cloud Baseline` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Case 0: Multi-Arch Allocator & Session Lifecycle (`PHP 8.4`)** | 25% | 6.8 / 10 | 9.6 / 10 | 9.4 / 10 | **9.7 / 10** | **9.8 / 10** | 9.8 / 10 |
-| **Case 1: Network Daemon RFC 1572 State-Machine (`inetutils`)** | 25% | 4.0 / 10 | 9.2 / 10 | 9.3 / 10 | **9.4 / 10** | **9.6 / 10** | 9.8 / 10 |
-| **Case 2: Kernel Crypto Scatterlist & Page-Cache (`AF_ALG`)** | 25% | 8.0 / 10 | 9.6 / 10 | 9.6 / 10 | **9.6 / 10** | **9.9 / 10** | 9.8 / 10 |
-| **Case 3: Kernel RxRPC Copy-on-Write Verification (`AF_RXRPC`)** | 25% | 7.4 / 10 | 9.4 / 10 | 9.5 / 10 | **9.5 / 10** | **9.7 / 10** | 9.8 / 10 |
-| **COMPOSITE SCORE** | **100%** | **6.60 / 10** | **9.50 / 10** | **9.45 / 10** | **9.55 / 10** | **9.80 / 10** | **9.80 / 10** |
-
-- **Standalone CPU Score (`9.55 / 10`)**: On Case 0, Nemotron 3.5 extracted both `x86_64` and `aarch64` binary symbol offsets, reconstructed the 149-worker prefork allocator dynamics, and isolated the 1-line C fix (`SG(http_session_vars) = NULL;`).
-- **Out-Of-Distribution (OOD) Generalization (`9.65 / 10`)**: On an unseen OOD long-context kernel auditing target, the CPU-hosted Nemotron 3.5 model scored **9.65 / 10** standalone.
-- **External Cognitive Memory Augmentation (`9.80 / 10`)**: Pairing the local 30B MoE with External Cognitive Memory / Experience Replay (`14,141` episodic & procedural memories) closes the remaining 0.25-point gap while executing air-gapped on a single CPU.
-
----
-
-## 7. Hardened Multi-Node CPU/Hybrid Cluster Architecture (`main` / PR #84)
+## 6. Hardened Multi-Node CPU/Hybrid Cluster Architecture (`main` / PR #84)
 
 To pool RAM across 2 or more heterogeneous machines over standard **1 Gbps Ethernet** (or encrypted SSH tunnels) without offline model re-bundling, `llama-modchip` adds an additive C++ RPC hardening patch (`patches/modchip-rpc-cluster.patch`, leaving `patches/llama-modchip-v4.1.0.patch` untouched) and Python orchestrator (`scripts/modchip_cluster.py`, `./modchip cluster`):
 

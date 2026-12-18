@@ -960,6 +960,16 @@ def _sanitized_env_without_rpc_tokens() -> Dict[str, str]:
     return env
 
 
+def _build_cluster_gateway_env(coord_base_url: str, gateway_port: int) -> Dict[str, str]:
+    """Build sanitized gateway env pinning both LLAMA_BACKEND_URL and UPSTREAM_BASE to coordinator."""
+    gw_env = _sanitized_env_without_rpc_tokens()
+    gw_env["GATEWAY_HOST"] = "127.0.0.1"
+    gw_env["GATEWAY_PORT"] = str(gateway_port)
+    gw_env["UPSTREAM_BASE"] = coord_base_url
+    gw_env["LLAMA_BACKEND_URL"] = coord_base_url
+    return gw_env
+
+
 def _read_proc_start_ticks(pid: int) -> Optional[int]:
     """Reads Linux /proc/<pid>/stat field 22 (starttime in clock ticks) to prevent PID-reuse kills."""
     stat_path = f"/proc/{pid}/stat"
@@ -1640,10 +1650,7 @@ def cmd_start(args: argparse.Namespace) -> int:
         if not args.no_gateway:
             gw_script = Path(_REPO_ROOT) / "gateway" / "sse_gateway.py"
             if gw_script.is_file():
-                gw_env = _sanitized_env_without_rpc_tokens()
-                gw_env["GATEWAY_HOST"] = "127.0.0.1"
-                gw_env["GATEWAY_PORT"] = str(args.gateway_port)
-                gw_env["UPSTREAM_BASE"] = coord_base_url
+                gw_env = _build_cluster_gateway_env(coord_base_url, int(args.gateway_port))
                 gw_log = log_dir / "cluster_gateway.log"
                 with open(gw_log, "ab") as glf:
                     gw_proc = subprocess.Popen(

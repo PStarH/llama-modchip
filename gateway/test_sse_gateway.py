@@ -420,5 +420,81 @@ class GatewayStartupTest(unittest.TestCase):
             proc.wait(timeout=10)
 
 
+class ShmSlot0AndWarmupSecurityTest(unittest.TestCase):
+    """Fail-closed /dev/shm Slot-0 lstat checks and O_NOFOLLOW warmup payload capture."""
+
+    def test_slot0_snapshot_validation_rejects_symlinks_fifos_and_permissive_modes(self):
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            good = Path(td) / "slot0_good.bin"
+            good.write_bytes(b"ok")
+            os.chmod(good, 0o600)
+            self.assertTrue(gw._is_safe_slot0_snapshot(str(good)))
+
+            perm = Path(td) / "slot0_perm.bin"
+            perm.write_bytes(b"bad")
+            os.chmod(perm, 0o644)
+            if os.name != "nt":
+                self.assertFalse(gw._is_safe_slot0_snapshot(str(perm)))
+
+            link = Path(td) / "slot0_link.bin"
+            os.symlink(good, link)
+            self.assertFalse(gw._is_safe_slot0_snapshot(str(link)))
+
+            dangling = Path(td) / "slot0_dangling.bin"
+            os.symlink(Path(td) / "does_not_exist", dangling)
+            self.assertFalse(gw._is_safe_slot0_snapshot(str(dangling)))
+
+            if hasattr(os, "mkfifo"):
+                fifo = Path(td) / "slot0_fifo.bin"
+                os.mkfifo(fifo, 0o600)
+                self.assertFalse(gw._is_safe_slot0_snapshot(str(fifo)))
+
+            # Verify _ensure_slot0_restored never contacts upstream when pre-existing /dev/shm snap is unsafe
+            snap_name = f"test_slot0_{os.getpid()}.bin"
+            uid_snap = f"/dev/shm/test_slot0_{os.getpid()}_{gw._EUID}.bin"
+            try:
+                Path(uid_snap).unlink(missing_ok=True)
+                os.symlink(good, uid_snap)
+                with mock.patch.object(gw, "SLOT0_SNAPSHOT_NAME", snap_name), \
+                     mock.patch.object(gw.urllib.request, "urlopen") as mock_open:
+                    gw._ensure_slot0_restored("http://127.0.0.1:8789")
+                    mock_open.assert_not_called()
+            finally:
+                try:
+                    os.unlink(uid_snap)
+                except OSError:
+                    pass
+
+    def test_warmup_payload_capture_enforces_nofollow_and_0600(self):
+        import stat
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            victim = Path(td) / "victim.txt"
+            victim.write_text("do-not-overwrite", encoding="utf-8")
+            link = Path(td) / "warmup_link.json"
+            os.symlink(victim, link)
+            with self.assertRaises(OSError):
+                gw._write_warmup_payload_secure(str(link), {"hello": "world"})
+            self.assertEqual(victim.read_text(encoding="utf-8"), "do-not-overwrite")
+
+            if hasattr(os, "mkfifo"):
+                fifo = Path(td) / "warmup_fifo.json"
+                os.mkfifo(fifo, 0o600)
+                with self.assertRaises(OSError):
+                    gw._write_warmup_payload_secure(str(fifo), {"hello": "world"})
+
+            out = Path(td) / "nested" / "warmup.json"
+            gw._write_warmup_payload_secure(str(out), {"model": "test", "ok": True})
+            st = os.lstat(out)
+            self.assertTrue(stat.S_ISREG(st.st_mode))
+            if os.name != "nt":
+                self.assertEqual(st.st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"model": "test", "ok": True})
+
+
 if __name__ == "__main__":
     unittest.main()

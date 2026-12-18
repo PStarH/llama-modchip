@@ -166,7 +166,7 @@ diff --git a/ggml/src/ggml-cpu/sf1bit_lmhead.h b/ggml/src/ggml-cpu/sf1bit_lmhead
 +                for (int i = 0; i < msz; ++i) {
 +                    const int32_t id = merged[i].id;
 +                    int32_t pidx = -1;
-+                    if (id < pin.lo_cnt) {
++                    if (id >= 0 && id < pin.lo_cnt) {
 +                        pidx = id;
 +                    } else if (id >= pin.rng_beg && id < pin.rng_end) {
 +                        pidx = pin.lo_cnt + (id - pin.rng_beg);
@@ -215,7 +215,7 @@ diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
  #include <numeric>
  #include <random>
  #include <sstream>
-@@ -2017,6 +2018,153 @@
+@@ -2017,6 +2018,156 @@
          const bool is_mtp_graph = (cparams.ctx_type == LLAMA_CONTEXT_TYPE_MTP);
          const int k_top = is_mtp_graph ? cfg.mtp_k : cfg.tgt_k;
          if (k_top > 0) {
@@ -226,6 +226,7 @@ diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
 +                int32_t             n_vocab = 0;
 +                int32_t             eos     = LLAMA_TOKEN_NULL;
 +                int32_t             eot     = LLAMA_TOKEN_NULL;
++                int32_t             eom     = LLAMA_TOKEN_NULL;
 +                int32_t             bos     = LLAMA_TOKEN_NULL;
 +                int32_t             op[10]  = { 0 };
 +            };
@@ -239,6 +240,7 @@ diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
 +            const int32_t n_vocab = has_vocab ? std::min<int32_t>((int32_t) vocab.n_tokens(), w_vocab) : w_vocab;
 +            const int32_t tok_eos = has_vocab ? vocab.token_eos() : LLAMA_TOKEN_NULL;
 +            const int32_t tok_eot = has_vocab ? vocab.token_eot() : LLAMA_TOKEN_NULL;
++            const int32_t tok_eom = has_vocab ? vocab.token_eom() : LLAMA_TOKEN_NULL;
 +            const int32_t tok_bos = has_vocab ? vocab.token_bos() : LLAMA_TOKEN_NULL;
 +
 +            int32_t pin_op[10] = { 0 };
@@ -247,7 +249,7 @@ diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
 +                std::lock_guard<std::mutex> lk(sf1bit_pin_mtx);
 +                for (const auto & e : sf1bit_pin_cache) {
 +                    if (e.vocab == &vocab && e.n_vocab == n_vocab &&
-+                        e.eos == tok_eos && e.eot == tok_eot && e.bos == tok_bos) {
++                        e.eos == tok_eos && e.eot == tok_eot && e.eom == tok_eom && e.bos == tok_bos) {
 +                        std::memcpy(pin_op, e.op, sizeof(pin_op));
 +                        found = true;
 +                        break;
@@ -269,7 +271,7 @@ diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
 +                    };
 +                    push_unique(eog_ids, tok_eos, n_vocab);
 +                    push_unique(eog_ids, tok_eot, n_vocab);
-+                    push_unique(eog_ids, vocab.token_eom(), n_vocab);
++                    push_unique(eog_ids, tok_eom, n_vocab);
 +
 +                    std::vector<int32_t> hi_special;
 +                    for (int32_t id = 0; id < n_vocab; ++id) {
@@ -359,6 +361,7 @@ diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
 +                dst_slot.n_vocab = n_vocab;
 +                dst_slot.eos     = tok_eos;
 +                dst_slot.eot     = tok_eot;
++                dst_slot.eom     = tok_eom;
 +                dst_slot.bos     = tok_bos;
 +                std::memcpy(dst_slot.op, pin_op, sizeof(pin_op));
 +            }
