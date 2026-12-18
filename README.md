@@ -44,7 +44,7 @@ cd llama-modchip
 To run a standalone preset directly, pass `--preset monza` for Inkling-2-Mini or `--preset unlimited-svg` for Vision-to-SVG. On a clean Linux machine without cloning manually, run the commit-pinned bootstrap below. It requires `git` by default unless `MODCHIP_ALLOW_UNVERIFIED_TAR=1` is exported:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/c95c3a6dbe19cf14dfc22bfc53b746f16de5edb9/install.sh | MODCHIP_BOOTSTRAP_COMMIT=c95c3a6dbe19cf14dfc22bfc53b746f16de5edb9 bash
+curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/f2399d0fb5bf1a7a51d7d3a8199a20532f1aa747/install.sh | MODCHIP_BOOTSTRAP_COMMIT=f2399d0fb5bf1a7a51d7d3a8199a20532f1aa747 bash
 ```
 
 **Release vs. `main` status:** Release **`v4.1.1`** adds gateway, launcher, and installer security hardening on top of the **`v4.1.0`** prebuilt portable Linux binaries and [`patches/llama-modchip-v4.1.0.patch`](patches/llama-modchip-v4.1.0.patch). Clone `main` and compile from source with `./scripts/build_zen5_llama.sh ./workspace/llama.cpp` if you want multi-node RAM pooling via `./modchip cluster` or EOS token pinning via [`patches/modchip-sf1bit-eos-pin.patch`](patches/modchip-sf1bit-eos-pin.patch) when running `Nemotron-120B` with `--sf1bit-lmhead both`.
