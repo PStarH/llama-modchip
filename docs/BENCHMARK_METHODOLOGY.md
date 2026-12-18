@@ -7,8 +7,8 @@
 ## 1. Reference Testbed & Release Pinning
 
 - **Hardware Platform:** Single **AMD Ryzen 9 9955HX** (`16` Zen 5 physical cores, `64 MiB` dual-CCD L3 cache, dual-channel DDR5-5600) inside a `74.0 GiB` RAM Linux container (`SwapTotal = 0`, `0 GPU` / `nvidia-smi` absent, Transparent HugePages `madvise`, `RC_TABLES_DIR=/nonexistent` on all non-Nemotron models).
-- **Binary Provenance:** Core `MaxQ` quality evaluations, cold-cache Cgroup v2 runs, and `RouteCrack 2.0` four-workload comparisons were recorded on the pinned `v3.1.1` (`de32b268c` / `b12416`) binary. Later releases (`v3.2.0` through `v4.1.0`) rebase onto `llama.cpp @ 017c3a785` (`b12981`) while keeping `MaxQ` checkpoints intact and adding `Qwen4-35B-A3B` acceleration, Native CPU `SealKV`, `Inkling-2-Mini` fusion and opt-in `LoopCD`, `--sf1bit-lmhead`, `--sparse-relu2`, and L3-resident `SF1Bit-OCB`.
-- **Parameter Declarations:** Model labels report total parameter counts alongside active parameters where declared (`Qwen4-35B-A3B`, `Qwen3.8` `176.5B/5B`, `DeepSeek-V4` `284.3B/13.2B`, `Nemotron-120B` `120B/12B`, `Nemotron-30B` `30.2B/3.0B`, `Unlimited-SVG` `3.34B/0.5B`). `0 GPU` CPU claims apply strictly to those pure-CPU benchmark rows; Apple Metal, Vulkan, and CUDA hybrid results are reported separately.
+- **Binary Provenance:** Core `MaxQ` quality evaluations, cold-cache Cgroup v2 runs, and `RouteCrack 2.0` four-workload comparisons were recorded on the pinned `v3.1.1` (`de32b268c` / `b12416`) binary. Releases `v3.2.0` through `v4.1.0` rebased onto `llama.cpp @ 017c3a785` (`b12981`), while `v4.2.0` rebases onto `llama.cpp @ 0e66caddc` (`b13449`) while keeping `MaxQ` checkpoints intact and adding the 0-GPU CPU-RAM MoE Cache (`--moe-cache-cpu-mib`), natively baked `SF1Bit` EOS/EOM pinning, `96 MiB` auto-OCB, and exact `DFlash`/`DSpark` draft heads.
+- **Parameter Declarations:** Model labels report total parameter counts alongside active parameters where declared (`DeepSeek-V4.1-Flash-1214` `763.2B` 384/6 experts, `Qwen4-35B-A3B`, `Qwen3.8` `176.5B/5B`, `DeepSeek-V4` `284.3B/13.2B`, `Nemotron-120B` `120B/12B`, `Nemotron-30B` `30.2B/3.0B`, `Unlimited-SVG` `3.34B/0.5B`). `0 GPU` CPU claims apply strictly to those pure-CPU benchmark rows; Apple Metal, Vulkan, and CUDA hybrid results are reported separately.
 
 ---
 
@@ -48,6 +48,15 @@ Raw artifact: [`benchmarks/results/inkling2_monza_v3_fuse_zen5_v321.json`](../be
 Raw artifact: [`benchmarks/results/qwen4_35b_modchip_v33.json`](../benchmarks/results/qwen4_35b_modchip_v33.json).
 
 - Comparing `Synchopate-MaxQ-24GB + SignedQ2_0` (`22.06 GB` disk, `18.52 GiB` peak `VmHWM`, `28.25 tok/s` `3x256` / `31.52 tok/s` 10K NIAH) against `Unsloth UD-Q4_K_XL + MTP` (`38.25 GB` disk, `27.82 GiB` `VmHWM`, `17.31 tok/s` `RC2 + SealKV k4v2`) mixes engine gains with a significantly smaller quantization footprint (`+63.2%`); `Q8-Smart + MXFP4` (`49.11 GB` vs. `62.00 GB` `Q8_0+MTP`) provides the near-lossless accuracy anchor (`6.0275` WT2 PPL, `85.33%` MMLU-300).
+
+### E. `v4.2.0` 0-GPU CPU-RAM MoE Cache (`DeepSeek-V4.1-Flash-1214` 763.2B)
+
+Raw artifact: [`benchmarks/results/dsv41_763b_cpu_moe_cache_v42.json`](../benchmarks/results/dsv41_763b_cpu_moe_cache_v42.json).
+
+- Measured on the same 16-core Zen 5 host (`74 GiB` RAM host limit, PCIe Gen4 NVMe, `0 GPU`, `0 B` swap) running the `213.45 GiB` 9-shard `DeepSeek-V4.1-Flash-1214` checkpoint (`40` layers, `384` routed experts, `6` active) with `--moe-cache-cpu-mib` (`classlru` + `O_DIRECT` + per-layer `MADV_DONTNEED` prefill release + selective dense `CPU_REPACK`):
+  - Plain `N=1` (`56,000 MiB`): `5.60 tok/s` warm `T3` (`5.76` peak, `2.45` cold `T1`, `92.90%` hit rate, `72.96 GiB` `VmHWM`).
+  - Zero-RAM `RouteCrack 2.0 + SF1Bit` (`56,000 MiB`, `0 MiB` extra drafter RAM): `5.87 tok/s` warm `T3` (`6.88` peak, `3.53` cold `T1`, `10.18` 653p prefill, `94.30%` 3-turn / `95.51%` 5-turn hit rate, `60.32` 3-turn / `61.57 GiB` 653p `VmHWM`, `69.04 GiB` 3-turn NVMe read = `-27.1%` vs. `DSpark`).
+  - `DSpark + target SF1Bit` (`46,000 MiB`, `dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf`): `6.44 tok/s` warm `T3` (`8.16` 3s peak, `54.0%` accept, `59.08 GiB` 3-turn / `58.98 GiB` 653p `VmHWM`, `94.67 GiB` 3-turn NVMe read, `3/3` bit-identical `SHA-256` parity vs. exact `Q6_K` target decoding).
 
 ---
 

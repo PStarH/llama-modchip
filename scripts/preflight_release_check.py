@@ -178,8 +178,8 @@ def check_version_and_build_parity(manifest: dict[str, Any], g: GateResult) -> N
             if actual_sha not in txt:
                 g.fail(f"{doc}: missing active patch SHA-256 {actual_sha[:12]}...")
 
-    # Verify additive patches/modchip-sf1bit-eos-pin.patch is wired after the base patch
-    # across all platform build scripts + flake.nix and has valid unified-diff hunks / clean apply.
+    # Verify SF1Bit EOS/EOM Stage-2 pinning: either natively baked into manifest["patch_file"]
+    # (v4.2.0+), or wired via the additive patches/modchip-sf1bit-eos-pin.patch after the base patch.
     _verify_eos_pin_patch(manifest, build_scripts, g)
 
     # flake.nix <-> flake.lock coherence (no nix required): a bumped pin with
@@ -197,9 +197,39 @@ def check_version_and_build_parity(manifest: dict[str, Any], g: GateResult) -> N
 
 
 def _verify_eos_pin_patch(manifest: dict[str, Any], build_scripts: list[str], g: GateResult) -> None:
+    base_rel = manifest["patch_file"]
+    base_patch = REPO_ROOT / base_rel
+    base_name = base_patch.name
+
+    # v4.2.0+: EOS/EOM Stage-2 pinning is natively baked into the unified patch.
+    if base_patch.exists():
+        base_txt = base_patch.read_text(encoding="utf-8", errors="replace")
+        native_markers = ("sf1bit_pin_spec_t", "token_eom", "op_params[4")
+        if all(tok in base_txt for tok in native_markers):
+            sf_rel = "ggml/src/ggml-cpu/sf1bit_lmhead.h"
+            sf_baked = extract_new_file_from_patch(base_txt, sf_rel)
+            if sf_baked is None:
+                g.fail(f"{base_rel}: could not extract {sf_rel} to verify baked EOS/EOM pinning")
+            else:
+                for req_sf in ("sf1bit_pin_t", "op_params[13]", "0x51u", "id >= 0 && id < pin.lo_cnt"):
+                    if req_sf not in sf_baked:
+                        g.fail(f"{base_rel}: {sf_rel} missing baked EOS/EOM pin symbol '{req_sf}'")
+            for req_graph in ("sf1bit_pin_spec_t", "vocab.token_eom()", "e.eom == tok_eom", "res->op_params[4 + k]", "res->op_params[14] = k_top;"):
+                if req_graph not in base_txt:
+                    g.fail(f"{base_rel}: missing baked llama-graph.cpp EOS/EOM pin code '{req_graph}'")
+            for rel in (*build_scripts, "flake.nix"):
+                p = REPO_ROOT / rel
+                if not p.exists():
+                    continue
+                txt = p.read_text(encoding="utf-8", errors="replace")
+                if base_name not in txt:
+                    g.fail(f"{rel}: missing wiring for {base_rel}")
+                if "modchip-sf1bit-eos-pin.patch" in txt:
+                    g.fail(f"{rel}: obsolete additive modchip-sf1bit-eos-pin.patch reference (already baked into {base_name})")
+            return
+
     eos_rel = "patches/modchip-sf1bit-eos-pin.patch"
     eos_patch = REPO_ROOT / eos_rel
-    base_name = Path(manifest["patch_file"]).name
     if not eos_patch.exists():
         g.fail(f"Missing required patch: {eos_rel}")
         return

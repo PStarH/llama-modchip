@@ -10,7 +10,7 @@ In `NVIDIA-Nemotron-3.5-30B-A3B` (`52` blocks total: `23` Mamba-2 SSM + `23` Spa
 - **23 Mamba-2 SSM Layers (+ 23 Stateless Sparse MoE FFN Blocks = 46 Non-Attention Blocks)**: Compress sequence history into a fixed-size recurrent state $h_t$ (`~18.4 MB` total across the 23 Mamba-2 layers) in $O(1)$ memory, preserving global semantic coherence and state tracking across 256K tokens. Fixed-size recurrent states cannot perform verbatim copy-paste of arbitrary high-entropy strings (such as a random hexadecimal address 100,000 tokens earlier) without global attention or external indexing.
 - **6 GQA Attention Layers**: Perform exact token-level retrieval (induction heads and verbatim copy-paste).
 
-Because `LLAMA_ATTN_WINDOW` in [`patches/llama-modchip-v4.1.0.patch`](patches/llama-modchip-v4.1.0.patch) is a **runtime environment selector** (`ops.cpp`), you can choose the operating regime required by your workload without recompiling:
+Because `LLAMA_ATTN_WINDOW` in [`patches/llama-modchip-v4.2.0.patch`](patches/llama-modchip-v4.2.0.patch) is a **runtime environment selector** (`ops.cpp`), you can choose the operating regime required by your workload without recompiling:
 1. **`LLAMA_ATTN_WINDOW=4096` (L3-Resident SWA Mode)**: Bounds the 6 GQA layers to the 16 initial attention sinks + the latest 4,096 tokens (**6.31–6.94 MB** fixed working set, fitting inside the 64 MB L3 cache). This keeps prefill throughput flat (~157–170 tok/s) at long depths, while exact long-range retrieval outside the 4K window can be delegated to external SQLite FTS / RAG indexing (`<15 ms`).
 2. **`LLAMA_ATTN_WINDOW=0` (Full 256K Global GQA Mode, Default)**: Disables sliding-window truncation so all 6 GQA layers attend across the **entire 262,144-token KV cache**, providing native 100% verbatim NIAH retrieval across all 256K tokens identical to the unmodified model. Because Nemotron 3.5 has only 12 KV heads across the entire 30B model (`6` GQA layers $\times$ `2` KV heads), the **256K KV cache occupies 384 MB raw / 432 MB in symmetric `Q4_0` (`~432 MB` in dynamic EAKV `Q8_0/Q4_0`, or `624 MB` in static `-ctk q8_0 -ctv q4_0`)** (versus 7.08 GB on a 48-layer GQA MoE), while `LLAMA_KV_L3_WINDOW=2048` issues `_MM_HINT_NTA` non-temporal prefetches for older KV tokens so full-context sweeps do not evict hot state from L3.
 3. **`LLAMA_SWA_STRIDE=4` (Safety-Locked 3:1 Interleaved SWA for Pure GQA Models)**: When [`scripts/llama_modchip.py`](scripts/llama_modchip.py) detects a Pure GQA Transformer (`0` SSM layers, e.g., `Qwen3-30B-A3B` with 48 GQA layers), it blocks `stride=1` SWA and sets `LLAMA_SWA_STRIDE=4`: 36 layers use L3 SWA (`4096 + 16 sinks`) while every 4th layer (`12` layers) retains full 256K global attention.
@@ -99,11 +99,11 @@ Yes. **Nemotron 3.5 30B-A3B** works well with **Tensor-Role Offloading** (`--n-c
    - **`Fractal-MXFP4` (`15.95 GiB` file / `~15.2 GB` active)**: **`75.1 tok/s` (new code) / `80.8 tok/s` (refactor)** at `256K` context (`--n-cpu-moe 30`).
    - **`Q4_0` (`17.60 GiB`)**: **`69.7 tok/s` (new code) / `76.2 tok/s` (refactor)**.
    - **`Fractal-64` (`GGML_TYPE_FRACTAL_64 = 44`, `14.36 GiB`, Pure CPU)**: **`44.2 tok/s` (new code) / `45.1 tok/s` (refactor)** on pure CPU.
-4. **Backend Compatibility Across `v4.1.0` Checkpoints (`Standard ggml` vs `Fractal-64 = 44` vs `LUT-VQ3-64 = 45`)**:
+4. **Backend Compatibility Across `v4.2.0` Checkpoints (`Standard ggml` vs `Fractal-64 = 44` vs `LUT-VQ3-64 = 45`)**:
    > [!IMPORTANT]
-   > - **Unmodified Upstream `llama.cpp` (`46eb1742d+` / `de32b268c+`) & `Q2_0`-Capable Runners (`0` Custom Types, `0` ConeCollapse Bias)**: Use **`NVIDIA-Nemotron-3.5-30B-A3B-MaxQ-16GB`** (`13.39 GiB`, standard `ggml` types `<= 42` including `GGML_TYPE_Q2_0 = 42`, zero custom types). **`Qwen3.8-Flash-Next-MaxQ-64GB`** (`53.99 GiB`, `0` ConeCollapse bias) also uses standard `ggml` tensor types `<= 42` (pass `--no-repack` on unpatched upstream `llama.cpp`; `llama-modchip v4.1.0` is recommended for zero-copy 3D MoE `--repack`, Quantized Split-KV, Native C++ HARP-Cache v2, and `RouteCrack 2.0`).
-   > - **Standard `ggml` Tensor Types + `ConeCollapse` Bias (`llama-modchip v3.1.1+` / `v4.1.0` Loader Required)**: **`Qwen3.8-Flash-Next-MaxQ-32GB`** (`42 × ffn_down_exps.bias`) and **`DeepSeek-V4-Flash-0731-MaxQ-v4`** (`34 × ffn_down_exps.bias`) use `0` custom tensor types (`<= 42`) so they run natively on CPU, Metal, CUDA, and Vulkan backends inside `llama-modchip v4.1.0`, but require `llama-modchip`'s `ConeCollapse` `GGML_OP_ADD_ID` bias loader (do not expect unmodified stock Ollama/LM Studio to load `ffn_down_exps.bias`).
-   > - **Apple Silicon Metal (`Fractal-64`, `GGML_TYPE_FRACTAL_64 = 44` in `v3.0+`)**: Unified `patches/llama-modchip-v4.1.0.patch` includes register-tiled Metal shaders for `FRACTAL_64` (`57.65 tok/s` M1 Max, `78.60 tok/s` M3 Max, `72.5 tok/s` M4 Max).
+   > - **Unmodified Upstream `llama.cpp` (`46eb1742d+` / `de32b268c+`) & `Q2_0`-Capable Runners (`0` Custom Types, `0` ConeCollapse Bias)**: Use **`NVIDIA-Nemotron-3.5-30B-A3B-MaxQ-16GB`** (`13.39 GiB`, standard `ggml` types `<= 42` including `GGML_TYPE_Q2_0 = 42`, zero custom types). **`Qwen3.8-Flash-Next-MaxQ-64GB`** (`53.99 GiB`, `0` ConeCollapse bias) also uses standard `ggml` tensor types `<= 42` (pass `--no-repack` on unpatched upstream `llama.cpp`; `llama-modchip v4.2.0` is recommended for zero-copy 3D MoE `--repack`, Quantized Split-KV, Native C++ HARP-Cache v2, and `RouteCrack 2.0`).
+   > - **Standard `ggml` Tensor Types + `ConeCollapse` Bias (`llama-modchip v3.1.1+` / `v4.2.0` Loader Required)**: **`Qwen3.8-Flash-Next-MaxQ-32GB`** (`42 × ffn_down_exps.bias`) and **`DeepSeek-V4-Flash-0731-MaxQ-v4`** (`34 × ffn_down_exps.bias`) use `0` custom tensor types (`<= 42`) so they run natively on CPU, Metal, CUDA, and Vulkan backends inside `llama-modchip v4.2.0`, but require `llama-modchip`'s `ConeCollapse` `GGML_OP_ADD_ID` bias loader (do not expect unmodified stock Ollama/LM Studio to load `ffn_down_exps.bias`).
+   > - **Apple Silicon Metal (`Fractal-64`, `GGML_TYPE_FRACTAL_64 = 44` in `v3.0+`)**: Unified `patches/llama-modchip-v4.2.0.patch` includes register-tiled Metal shaders for `FRACTAL_64` (`57.65 tok/s` M1 Max, `78.60 tok/s` M3 Max, `72.5 tok/s` M4 Max).
    > - **x86-64 Pure CPU (`LUT-VQ3-64`, `GGML_TYPE_VQ3_64 = 45` in `v3.0+`)**: Use **`NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64` (`13.30 GiB`)** on AVX-512 VBMI CPUs (Zen 4/5, Ice Lake+) for maximum CPU-Turbo bandwidth efficiency.
 
 ---
@@ -208,7 +208,7 @@ Applying the **single-token ($N=1$, GEMV) bandwidth formula** (`Throughput × Ac
 
 ---
 
-## Q16: Why does `llama-modchip v4.1.0` default to `--spec-type routecrack2`, `-t $((N_CORES - 1)) --poll 0`, `RC_TABLES_DIR=/nonexistent` on non-Nemotron models, Quantized Split-KV, and `temp=0.6` on `MaxQ-32GB`?
+## Q16: Why does `llama-modchip v4.2.0` default to `--spec-type routecrack2`, `-t $((N_CORES - 1)) --poll 0`, `RC_TABLES_DIR=/nonexistent` on non-Nemotron models, Quantized Split-KV, and `temp=0.6` on `MaxQ-32GB`?
 
 1. **Eliminating Barrier Convoy Stalls (`-t $((N_CORES - 1)) -tb $((N_CORES - 1)) --poll 0 --poll-batch 0`)**:
    - When `llama-server` spawns `N` busy-polling (`--poll 50`) worker threads across `N` available cores, the HTTP/SSE/OS threads share a core with one worker thread, delaying every `ggml` graph barrier across all `N` threads (`+25.9%` `pp512` and `+31.3%` `tg128` recovered immediately by switching from `-t 16 --poll 50` to `-t 15 -tb 15 --poll 0 --poll-batch 0`).
@@ -235,10 +235,10 @@ Applying the **single-token ($N=1$, GEMV) bandwidth formula** (`Throughput × Ac
 
 ---
 
-## Q18: How do I run `baidu/Unlimited-SVG` (Multimodal Vision-to-SVG) on `llama-modchip v4.1.0`?
+## Q18: How do I run `baidu/Unlimited-SVG` (Multimodal Vision-to-SVG) on `llama-modchip v4.2.0`?
 
 1. **Zero-Rebuild Native Support (`deepseek2-ocr`, 100% Standard `ggml`, MIT License)**:
-   - `llama-modchip v4.1.0` (rebased onto `llama.cpp b12981`) already supports `baidu/Unlimited-SVG`'s `deepseek2-ocr` multimodal architecture (`SAM-ViT-B + CLIP-L` vision encoder + 12-layer DeepSeek-V2 MoE with `~0.5B` active parameters) natively with zero C++ changes.
+   - `llama-modchip v4.2.0` (rebased onto `llama.cpp b13449`) supports `baidu/Unlimited-SVG`'s `deepseek2-ocr` multimodal architecture (`SAM-ViT-B + CLIP-L` vision encoder + 12-layer DeepSeek-V2 MoE with `~0.5B` active parameters) natively with zero C++ changes.
    - Install and verify the flagship SVG-calibrated `MaxQ` build (`2.22 GiB` + `787 MiB` `mmproj-Unlimited-SVG-F16.gguf`) in one command via `./modchip setup --preset unlimited-svg` (or `--preset unlimited-svg-4bit` / `--preset unlimited-svg-q8`), then run `./modchip start`. `install.sh` and `scripts/llama_modchip.py` automatically detect `deepseek2-ocr`, wire `--mmproj`, `--jinja`, `-c 32768`, `-fa on`, `-ctk f16 -ctv f16`, and `RC_TABLES_DIR=/nonexistent`.
 2. **Baked Official `plain` Jinja Chat Template**:
    - All three [`Synchopate/Unlimited-SVG-GGUF`](https://huggingface.co/Synchopate/Unlimited-SVG-GGUF) checkpoints embed Baidu's official `plain` Jinja template directly in GGUF metadata so `/v1/chat/completions` (`--jinja`) emits complete, valid `<svg ...>...</svg>` XML without ChatML wrapper interference. Send an image plus `" SVG:"` at `temperature=0.0–0.3` for logos/diagrams/CAD (or `0.5–0.8` for photos), compositing any transparent PNG onto white first.
@@ -247,7 +247,7 @@ Applying the **single-token ($N=1$, GEMV) bandwidth formula** (`Throughput × Ac
 
 ---
 
-## Q19: How do I run looped Qwen4-35B-A3B (--loop-adapter, --loop-pullback b2plus) and --mtp-vocab-trim on llama-modchip v4.1.0?
+## Q19: How do I run looped Qwen4-35B-A3B (--loop-adapter, --loop-pullback b2plus) and --mtp-vocab-trim on llama-modchip v4.2.0?
 
 1. **Direct Safetensors Loading (Pure CPU Verified; GPU Untested)**:
    - Pass an unmodified `sliderforthewin/Looped-Qwen4-35B-A3B` `default_t3` directory directly to `llama-server`, `llama-cli`, or `llama-perplexity` with `--loop-adapter /path/to/default_t3 --loop-passes 3` (effective 72L) or `--loop-passes 2 --loop-pullback b2plus` (effective 56L with HanaLLM MIT `B2+` per-stream pullback, or custom `--loop-pullback c0,c1,c2,c3`).
@@ -269,14 +269,22 @@ Applying the **single-token ($N=1$, GEMV) bandwidth formula** (`Throughput × Ac
 
 ---
 
-## Q21: How do I pool RAM across 2 or more machines on 1 Gbps Ethernet (`./modchip cluster` on `main`), and what is the Mode A vs. Mode B security model?
+## Q21: How do I pool RAM across 2 or more machines on 1 Gbps Ethernet (`./modchip cluster`), and what is the Mode A vs. Mode B security model?
 
-1. **Build & Run (`main`, landed post-`v4.1.1` in PR #84):**
-   - Compile with `GGML_RPC=ON bash scripts/build_zen5_llama.sh workspace/llama.cpp` (which applies both `patches/llama-modchip-v4.1.0.patch` and the additive `patches/modchip-rpc-cluster.patch`), copy `llama-server` and `ggml-rpc-server` into `workspace/bin/`, and use `./modchip cluster plan|worker|doctor|start|status|stop`.
+1. **Build & Run (`v4.2.0`, PR #84 rebased on `b13449`):**
+   - Compile with `GGML_RPC=ON bash scripts/build_zen5_llama.sh workspace/llama.cpp` (which applies both `patches/llama-modchip-v4.2.0.patch` and the additive `patches/modchip-rpc-cluster.patch`), copy `llama-server` and `ggml-rpc-server` into `workspace/bin/`, and use `./modchip cluster plan|worker|doctor|start|status|stop`.
    - Default `-sm layer` pipeline split pins `output.weight`, `output_norm.weight`, and NextN/MTP layers locally on the coordinator CPU so `SF1Bit-OCB` and `RouteCrack 2.0` stay local and 1 Gbps links never choke on raw F32 logits, while `FRACTAL_64`/`VQ3_64` kernels run natively on every worker. Optional 2-node `-sm tensor` adds negotiated `auto|f32|bf16|q8` AllReduce on compatible models.
 2. **Fail-Closed Security Model (Mode A vs. Mode B):**
    - **Mode A (`--ssh-workers`, Recommended):** Workers bind strictly to `127.0.0.1` and traffic runs over managed OpenSSH tunnels (full transport encryption + auth + integrity).
-   - **Mode B (`--workers` + `--token-file`):** Uses domain-separated mutual HMAC-SHA256 challenge-response (`MODCHIP_RPC_AUTH_V1`) for connection admission on a trusted switched LAN (post-handshake TCP RPC frames are plaintext — pair with WireGuard/Tailscale on untrusted networks). Remote `GGML_OP_CUSTOM` execution is always blocked. Full guide: **[`docs/MULTI_NODE_CLUSTER.md`](docs/MULTI_NODE_CLUSTER.md)**.
+   - **Mode B (`--workers` + `--token-file`):** Uses domain-separated mutual HMAC-SHA256 challenge-response (`MODCHIP_RPC_AUTH_V1`) for connection admission on a trusted switched LAN (post-handshake TCP RPC frames are plaintext; pair with WireGuard/Tailscale on untrusted networks). Remote `GGML_OP_CUSTOM` execution is always blocked. Full guide: **[`docs/MULTI_NODE_CLUSTER.md`](docs/MULTI_NODE_CLUSTER.md)**.
+
+---
+
+## Q22: How does `v4.2.0`'s 0-GPU CPU-RAM MoE Cache (`--moe-cache-cpu-mib`) run a 763B (`213.45 GiB`) MoE inside `< 64 GiB` RAM?
+
+1. **Bounded 2 MiB-Aligned Slot Bank + `O_DIRECT`:** Passing `--moe-cache-cpu-mib 56000` (or `46000` when pairing a neural `DSpark` draft model) allocates a bounded anonymous RAM bank with `MADV_HUGEPAGE`, releases mmap-backed routed expert pages (`MADV_DONTNEED` + `POSIX_FADV_DONTNEED`), and reads missing experts via `O_DIRECT` so the OS page cache never double-buffers cold shards.
+2. **`classlru` Eviction, Prefill Bypass & Selective Dense `CPU_REPACK`:** CPU mode defaults to `classlru` (`LLAMA_MOE_CACHE_POLICY=classlru|tinylfu|lru`), bypasses the hot decode bank on prompts larger than 8 tokens (`LLAMA_MOE_CACHE_PREFILL_BYPASS`) while immediately releasing faulted mmap expert pages per layer via `MADV_DONTNEED`, and keeps dense attention and shared-expert tensors repacked (`no_moe_repack = true`).
+3. **Verified Numbers on `DeepSeek-V4.1-Flash-1214` (`763.2B`, `213.45 GiB` on disk, `0 GPU`, `0 B` swap):** Zero-RAM `RouteCrack 2.0 + SF1Bit` (`56,000 MiB` cache) reaches **`5.87 tok/s`** warm (`6.88` peak, `95.51%` 5-turn hit rate, `61.57 GiB` peak `VmHWM`, `-27.1%` NVMe I/O vs. neural drafting), while `DSpark + target SF1Bit` (`46,000 MiB` cache) reaches **`6.44 tok/s`** warm (**`8.16 tok/s`** 3s peak, `59.08 GiB` `VmHWM`, `3/3` bit-exact `SHA-256` parity). `SF1Bit` EOS/EOM pinning is natively baked into `v4.2.0` (`96 MiB` auto-OCB threshold, exact `DFlash`/`DSpark` draft head).
 
 ---
 

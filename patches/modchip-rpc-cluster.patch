@@ -1,5 +1,5 @@
 diff --git a/common/arg.cpp b/common/arg.cpp
-index bc35ad9..7a1eec8 100644
+index 1550cbd..225f762 100644
 --- a/common/arg.cpp
 +++ b/common/arg.cpp
 @@ -1211,6 +1211,9 @@ static void add_rpc_devices(const std::string & servers) {
@@ -13,10 +13,10 @@ index bc35ad9..7a1eec8 100644
      }
  }
 diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
-index 88def15..dd380f9 100644
+index 019f414..4e9155e 100644
 --- a/ggml/src/ggml-backend.cpp
 +++ b/ggml/src/ggml-backend.cpp
-@@ -1172,7 +1172,7 @@ static bool ggml_is_view_op(enum ggml_op op) {
+@@ -1177,7 +1177,7 @@ static bool ggml_is_view_op(enum ggml_op op) {
  // scheduler
  
  #ifndef GGML_SCHED_MAX_BACKENDS
@@ -26,7 +26,7 @@ index 88def15..dd380f9 100644
  
  #ifndef GGML_SCHED_MAX_SPLIT_INPUTS
 diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
-index fe1a602..1fc8a88 100644
+index 3b110be..edad9f7 100644
 --- a/ggml/src/ggml-rpc/ggml-rpc.cpp
 +++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
 @@ -4,10 +4,13 @@
@@ -43,7 +43,7 @@ index fe1a602..1fc8a88 100644
  #include <optional>
  #include <string>
  #include <thread>
-@@ -496,14 +499,43 @@ static bool recv_msg(socket_ptr sock, std::vector<uint8_t> & input) {
+@@ -511,14 +514,43 @@ static bool recv_msg(socket_ptr sock, std::vector<uint8_t> & input) {
      return sock->recv_data(input.data(), size);
  }
  
@@ -91,7 +91,7 @@ index fe1a602..1fc8a88 100644
      } catch (...) {
          return false;
      }
-@@ -514,15 +546,42 @@ static bool parse_endpoint(const std::string & endpoint, std::string & host, int
+@@ -529,15 +561,42 @@ static bool parse_endpoint(const std::string & endpoint, std::string & host, int
  // request_data is input followed by an optional payload, so large data does not need to be copied into input
  // No response
  static bool send_rpc_cmd_payload(socket_ptr sock, enum rpc_cmd cmd, const void * input, size_t input_size, const void * payload, size_t payload_size) {
@@ -137,7 +137,7 @@ index fe1a602..1fc8a88 100644
          return false;
      }
      if (payload_size > 0 && !sock->send_data(payload, payload_size)) {
-@@ -819,11 +878,32 @@ bool rpc_dispatcher::start(const std::string & endpoint) {
+@@ -835,11 +894,32 @@ bool rpc_dispatcher::start(const std::string & endpoint) {
          return false;
      }
  
@@ -170,7 +170,7 @@ index fe1a602..1fc8a88 100644
      if (!negotiate_hello(sock, flags)) {
          LOG_ERROR("RPC handshake failed for %s\n", endpoint.c_str());
          return false;
-@@ -953,8 +1033,13 @@ static rpc_tensor serialize_tensor(const ggml_tensor * tensor, const rpc_dispatc
+@@ -969,8 +1049,13 @@ static rpc_tensor serialize_tensor(const ggml_tensor * tensor, const rpc_dispatc
          result.nb[i] = tensor->nb[i];
      }
      result.op = tensor->op;
@@ -186,7 +186,7 @@ index fe1a602..1fc8a88 100644
      }
      result.flags = tensor->flags;
      for (uint32_t i = 0; i < GGML_MAX_SRC; i++) {
-@@ -1566,10 +1651,29 @@ static bool rpc_check_node(const ggml_tensor * node) {
+@@ -1615,10 +1700,29 @@ static bool rpc_check_node(const ggml_tensor * node) {
      return true;
  }
  
@@ -218,12 +218,14 @@ index fe1a602..1fc8a88 100644
          stored_graphs.resize(backends.size());
          comm_states.resize(backends.size());
          ggml_init_params params {
-@@ -1627,9 +1731,10 @@ private:
+@@ -1677,11 +1781,12 @@ private:
      static bool comm_allreduce_pairwise(void * comm_ctx_v, ggml_tensor ** tensors);
      static bool comm_bootstrap_exchange(void * user_data, const void * send_buf, void * recv_buf, size_t size);
      bool get_cached_file(uint64_t hash, std::vector<uint8_t> & data);
 -    ggml_tensor * deserialize_tensor(struct ggml_context * ctx, const rpc_tensor * tensor);
 +    ggml_tensor * deserialize_tensor(struct ggml_context * ctx, const rpc_tensor * tensor, bool allow_custom_query = false);
+     ggml_tensor * deserialize_op(struct ggml_context * ctx, const rpc_tensor & tensor, const rpc_tensor (&srcs)[GGML_MAX_SRC],
+                                  const rpc_tensor * view_srcs = nullptr);
      bool deserialize_tensors(struct ggml_context * ctx, const rpc_tensor * tensors, uint32_t n_tensors,
 -                             std::vector<ggml_tensor *> & created, std::unordered_map<uint64_t, uint32_t> & tensor_idx);
 +                             std::vector<ggml_tensor *> & created, std::unordered_map<uint64_t, uint32_t> & tensor_idx,
@@ -231,7 +233,7 @@ index fe1a602..1fc8a88 100644
  
  
      // Per-device state for one communicator.
-@@ -1640,6 +1745,8 @@ private:
+@@ -1692,6 +1797,8 @@ private:
          uint32_t                rank = 0;
          uint32_t                world = 0;
          ggml_backend_t          pairwise_backend = nullptr;
@@ -240,7 +242,7 @@ index fe1a602..1fc8a88 100644
          ggml_backend_buffer_ptr scratch;
          size_t                  scratch_size = 0;
          std::vector<uint8_t>    send_buf;
-@@ -1656,6 +1763,8 @@ private:
+@@ -1708,6 +1815,8 @@ private:
  
      std::vector<ggml_backend_t> backends;
      const char * cache_dir;
@@ -249,7 +251,7 @@ index fe1a602..1fc8a88 100644
      std::unordered_set<ggml_backend_buffer_t> buffers;
      // computed graphs cached per backend, keyed by uid
      std::vector<std::unordered_map<uint64_t, stored_graph>> stored_graphs;
-@@ -1713,7 +1822,8 @@ bool rpc_server::get_alloc_size(const rpc_msg_get_alloc_size_req & request, rpc_
+@@ -1757,7 +1866,8 @@ bool rpc_server::get_alloc_size(const rpc_msg_get_alloc_size_req & request, rpc_
  // add_tensor): a source sent after its user is rejected; a tensor may be its own source (ggml_cast).
  // `tensor_idx` receives the index in `created` by tensor id. Returns false on a malformed request.
  bool rpc_server::deserialize_tensors(struct ggml_context * ctx, const rpc_tensor * tensors, uint32_t n_tensors,
@@ -259,7 +261,7 @@ index fe1a602..1fc8a88 100644
      tensor_idx.reserve(n_tensors);
      created.assign(n_tensors, nullptr);
      auto lookup = [&](uint64_t id, ggml_tensor ** out) {
-@@ -1730,7 +1840,7 @@ bool rpc_server::deserialize_tensors(struct ggml_context * ctx, const rpc_tensor
+@@ -1774,7 +1884,7 @@ bool rpc_server::deserialize_tensors(struct ggml_context * ctx, const rpc_tensor
      };
      for (uint32_t i = 0; i < n_tensors; i++) {
          const rpc_tensor & wire = tensors[i];
@@ -268,7 +270,7 @@ index fe1a602..1fc8a88 100644
          if (result == nullptr) {
              return false;
          }
-@@ -1794,7 +1904,9 @@ bool rpc_server::supports_op(const std::vector<uint8_t> & input, std::vector<uin
+@@ -1838,7 +1948,9 @@ bool rpc_server::supports_op_batch(const std::vector<uint8_t> & input, std::vect
  
      std::vector<ggml_tensor *> created;
      std::unordered_map<uint64_t, uint32_t> tensor_idx;
@@ -279,13 +281,12 @@ index fe1a602..1fc8a88 100644
          return false;
      }
  
-@@ -1808,7 +1920,12 @@ bool rpc_server::supports_op(const std::vector<uint8_t> & input, std::vector<uin
-             LOG_ERROR("[%s] node %u (id=%" PRIu64 ") is not in the tensor list\n", __func__, i, id);
+@@ -1853,7 +1965,11 @@ bool rpc_server::supports_op_batch(const std::vector<uint8_t> & input, std::vect
              return false;
          }
--        response[i] = ggml_backend_dev_supports_op(dev, created[it->second]);
-+        ggml_tensor * node = created[it->second];
-+        if (rpc_is_unsafe_custom_op(static_cast<uint32_t>(node->op))) {
+         const ggml_tensor * node = created[it->second];
+-        response[i] = !rpc_op_has_client_pointers(node) && ggml_backend_dev_supports_op(dev, node);
++        if (rpc_is_unsafe_custom_op(static_cast<uint32_t>(node->op)) || rpc_op_has_client_pointers(node)) {
 +            response[i] = 0;
 +        } else {
 +            response[i] = ggml_backend_dev_supports_op(dev, node);
@@ -293,7 +294,7 @@ index fe1a602..1fc8a88 100644
      }
      return true;
  }
-@@ -1919,7 +2036,7 @@ bool rpc_server::memset_tensor(const rpc_msg_memset_tensor_req & request) {
+@@ -1978,7 +2094,7 @@ bool rpc_server::memset_tensor(const rpc_msg_memset_tensor_req & request) {
  }
  
  // rejects the values that ggml_new_tensor or the backends would assert on
@@ -302,7 +303,7 @@ index fe1a602..1fc8a88 100644
      if (tensor->type >= GGML_TYPE_COUNT || ggml_blck_size((ggml_type) tensor->type) == 0) {
          LOG_ERROR("[%s] invalid tensor type: %u\n", __func__, tensor->type);
          return nullptr;
-@@ -1929,6 +2046,11 @@ ggml_tensor * rpc_server::deserialize_tensor(struct ggml_context * ctx, const rp
+@@ -1988,6 +2104,11 @@ ggml_tensor * rpc_server::deserialize_tensor(struct ggml_context * ctx, const rp
          LOG_ERROR("[%s] invalid tensor op: %u\n", __func__, tensor->op);
          return nullptr;
      }
@@ -314,7 +315,7 @@ index fe1a602..1fc8a88 100644
      if (tensor->ne[0] % ggml_blck_size(type) != 0) {
          LOG_ERROR("[%s] ne[0] = %u is not a multiple of the %s block size\n", __func__, tensor->ne[0], ggml_type_name(type));
          return nullptr;
-@@ -1964,8 +2086,12 @@ ggml_tensor * rpc_server::deserialize_tensor(struct ggml_context * ctx, const rp
+@@ -2023,8 +2144,12 @@ ggml_tensor * rpc_server::deserialize_tensor(struct ggml_context * ctx, const rp
      }
      result->buffer = buffer;
      result->op = (ggml_op) tensor->op;
@@ -329,7 +330,7 @@ index fe1a602..1fc8a88 100644
      }
      result->flags = tensor->flags;
      result->data = reinterpret_cast<void *>(tensor->data);
-@@ -2228,7 +2354,7 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
+@@ -2342,7 +2467,7 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
  
      std::vector<ggml_tensor *> created;
      std::unordered_map<uint64_t, uint32_t> tensor_idx;
@@ -338,7 +339,7 @@ index fe1a602..1fc8a88 100644
          return false;
      }
      for (uint32_t i = 0; i < n_nodes; i++) {
-@@ -2240,6 +2366,10 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
+@@ -2354,6 +2479,10 @@ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
              return false;
          }
          ggml_tensor * node = created[it->second];
@@ -347,9 +348,9 @@ index fe1a602..1fc8a88 100644
 +            return false;
 +        }
          if (!rpc_check_node(node)) {
-             LOG_ERROR("[%s] graph node %u (%s) or one of its sources is not allocated on this server\n", __func__, i, node->name);
+             LOG_ERROR("[%s] graph node %u (%s) is a custom op, or it or one of its sources is not allocated on this server\n", __func__, i, node->name);
              return false;
-@@ -2304,14 +2434,15 @@ static bool comm_caps_handshake(const socket_ptr & peer, bool recv_first) {
+@@ -2418,14 +2547,15 @@ static bool comm_caps_handshake(const socket_ptr & peer, bool recv_first) {
      uint8_t local_caps[RPC_CONN_CAPS_SIZE]  = {};
      uint8_t remote_caps[RPC_CONN_CAPS_SIZE] = {};
      peer->get_caps(local_caps);
@@ -369,7 +370,7 @@ index fe1a602..1fc8a88 100644
              return false;
          }
      }
-@@ -2319,11 +2450,32 @@ static bool comm_caps_handshake(const socket_ptr & peer, bool recv_first) {
+@@ -2433,11 +2563,32 @@ static bool comm_caps_handshake(const socket_ptr & peer, bool recv_first) {
      return true;
  }
  
@@ -403,7 +404,7 @@ index fe1a602..1fc8a88 100644
          return true;
      }
      const uint32_t dev_id = request.device;
-@@ -2336,34 +2488,61 @@ bool rpc_server::comm_init(const rpc_msg_comm_init_req & request, rpc_msg_comm_i
+@@ -2450,34 +2601,61 @@ bool rpc_server::comm_init(const rpc_msg_comm_init_req & request, rpc_msg_comm_i
      // Joining a communicator blocks until every rank arrives, so drain outstanding work first.
      sync_all_backends();
  
@@ -474,7 +475,7 @@ index fe1a602..1fc8a88 100644
              if (peer == nullptr) {
                  std::this_thread::sleep_for(std::chrono::milliseconds(50));
              }
-@@ -2372,8 +2551,14 @@ bool rpc_server::comm_init(const rpc_msg_comm_init_req & request, rpc_msg_comm_i
+@@ -2486,8 +2664,14 @@ bool rpc_server::comm_init(const rpc_msg_comm_init_req & request, rpc_msg_comm_i
              LOG_ERROR("[%s] failed to connect to peer %s:%u\n", __func__, host.c_str(), request.port);
              return true;
          }
@@ -491,7 +492,7 @@ index fe1a602..1fc8a88 100644
              return true;
          }
          state.peers.push_back(std::move(peer));
-@@ -2426,9 +2611,46 @@ bool rpc_server::comm_init(const rpc_msg_comm_init_req & request, rpc_msg_comm_i
+@@ -2540,9 +2724,46 @@ bool rpc_server::comm_init(const rpc_msg_comm_init_req & request, rpc_msg_comm_i
          state.peers.clear();
          return true;
      }
@@ -541,7 +542,7 @@ index fe1a602..1fc8a88 100644
      response.ok = 1;
      return true;
  }
-@@ -2466,8 +2688,75 @@ bool rpc_server::comm_allreduce_pairwise(void * comm_ctx_v, ggml_tensor ** tenso
+@@ -2580,8 +2801,75 @@ bool rpc_server::comm_allreduce_pairwise(void * comm_ctx_v, ggml_tensor ** tenso
      ggml_tensor * t_dst = tensors[0];
      ggml_backend_t backend = state.pairwise_backend;
  
@@ -617,7 +618,7 @@ index fe1a602..1fc8a88 100644
  
      size_t ctx_size = 16*ggml_tensor_overhead() + 2*ggml_graph_overhead_custom(8, false);
      struct ggml_init_params params = {
-@@ -2581,13 +2870,22 @@ bool rpc_server::comm_allreduce(const rpc_msg_comm_allreduce_req & request) {
+@@ -2695,13 +2983,22 @@ bool rpc_server::comm_allreduce(const rpc_msg_comm_allreduce_req & request) {
      }
  
      ggml_tensor * t_dst = deserialize_tensor(request_ctx(), &request.tensor);
@@ -642,7 +643,7 @@ index fe1a602..1fc8a88 100644
  
      // Neither path needs a wait here. The pairwise path waits internally, and the backend orders
      // its reduction after the work that produced the partial sum.
-@@ -2666,8 +2964,17 @@ static bool rpc_serve(const socket_ptr & sock, rpc_server & server, handler_t ha
+@@ -2780,8 +3077,17 @@ static bool rpc_serve(const socket_ptr & sock, rpc_server & server, handler_t ha
  }
  
  static void rpc_serve_client(const std::vector<ggml_backend_t> & backends, const char * cache_dir,
@@ -661,7 +662,7 @@ index fe1a602..1fc8a88 100644
      uint8_t cmd;
      if (!sock->recv_data(&cmd, 1)) {
          return;
-@@ -2812,6 +3119,21 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
+@@ -2927,6 +3233,21 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
          return;
      }
  
@@ -683,7 +684,7 @@ index fe1a602..1fc8a88 100644
  #ifdef GGML_RPC_RDMA
      LOG_INFO("  transport      : TCP (RDMA auto-negotiate enabled)\n");
  #else
-@@ -2833,7 +3155,7 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
+@@ -2948,7 +3269,7 @@ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir
              return;
          }
          LOG_INFO("Accepted client connection\n");
@@ -692,7 +693,7 @@ index fe1a602..1fc8a88 100644
          LOG_INFO("Client connection closed\n");
      }
      rpc_transport_shutdown();
-@@ -2907,30 +3229,57 @@ static void ggml_backend_rpc_device_supports_op_prefetch(ggml_backend_dev_t dev,
+@@ -3022,31 +3343,55 @@ static void ggml_backend_rpc_device_supports_op_prefetch(ggml_backend_dev_t dev,
      }
  
      std::vector<uint64_t> keys(graph->n_nodes);
@@ -706,8 +707,8 @@ index fe1a602..1fc8a88 100644
 -            all_cached = all_cached && ctx->supports_op_cache.count(keys[i]) > 0;
 +            ggml_tensor * node = graph->nodes[i];
 +            keys[i] = op_layout_key(node);
-+            // Custom ops carry raw host function pointers and are never supported over RPC
-+            if (rpc_is_unsafe_custom_op(static_cast<uint32_t>(node->op))) {
++            // Custom ops / client-pointer ops are never supported over RPC
++            if (rpc_is_unsafe_custom_op(static_cast<uint32_t>(node->op)) || rpc_op_has_client_pointers(node)) {
 +                ctx->supports_op_cache[keys[i]] = false;
 +                continue;
 +            }
@@ -718,11 +719,9 @@ index fe1a602..1fc8a88 100644
      }
 -    if (all_cached) {
 +    if (query_indices.empty()) {
-         return;
-     }
- 
--    rpc_writer writer = serialize_graph(ctx->device, graph, dispatcher.get());
--    std::vector<uint8_t> response(graph->n_nodes);
++        return;
++    }
++
 +    // Build a query subgraph containing only the uncached non-custom nodes
 +    ggml_init_params qparams = {
 +        /*.mem_size   =*/ ggml_graph_overhead_custom(query_indices.size(), false),
@@ -731,16 +730,18 @@ index fe1a602..1fc8a88 100644
 +    };
 +    ggml_context_ptr qctx_ptr { ggml_init(qparams) };
 +    if (qctx_ptr == nullptr) {
-+        return;
-+    }
+         return;
+     }
 +    ggml_cgraph * qgraph = ggml_new_graph_custom(qctx_ptr.get(), query_indices.size(), false);
 +    for (int idx : query_indices) {
 +        qgraph->nodes[qgraph->n_nodes++] = graph->nodes[idx];
 +    }
-+
+ 
+-    rpc_writer writer = serialize_graph(ctx->device, graph, dispatcher.get());
+-    std::vector<uint8_t> response(graph->n_nodes);
 +    rpc_writer writer = serialize_graph(ctx->device, qgraph, dispatcher.get());
 +    std::vector<uint8_t> response(qgraph->n_nodes);
-     dispatcher->send(RPC_CMD_SUPPORTS_OP, writer.data(), writer.size(), nullptr, 0, response.data(), response.size());
+     dispatcher->send(RPC_CMD_SUPPORTS_OP_BATCH, writer.data(), writer.size(), nullptr, 0, response.data(), response.size());
  
      std::lock_guard<std::mutex> lock(ctx->supports_op_mutex);
 -    for (int i = 0; i < graph->n_nodes; i++) {
@@ -752,13 +753,12 @@ index fe1a602..1fc8a88 100644
  
  // cached answer if the layout was seen, else ask the server about this op
  static bool ggml_backend_rpc_device_supports_op(ggml_backend_dev_t dev, const struct ggml_tensor * op) {
-+    if (op != nullptr && rpc_is_unsafe_custom_op(static_cast<uint32_t>(op->op))) {
-+        return false;
-+    }
+-    if (rpc_op_has_client_pointers(op)) {
++    if ((op != nullptr && rpc_is_unsafe_custom_op(static_cast<uint32_t>(op->op))) || rpc_op_has_client_pointers(op)) {
+         return false;
+     }
      ggml_backend_rpc_device_context * ctx = (ggml_backend_rpc_device_context *)dev->context;
-     const uint64_t key = op_layout_key(op);
-     {
-@@ -3100,7 +3449,15 @@ static void * ggml_backend_rpc_comm_init(ggml_backend_t * backends, size_t n_bac
+@@ -3213,7 +3558,15 @@ static void * ggml_backend_rpc_comm_init(ggml_backend_t * backends, size_t n_bac
      if (!parse_endpoint(ranks[0].endpoint, host0, port0)) {
          return nullptr;
      }
@@ -1695,7 +1695,7 @@ index 0000000..d0bacc1
 +
 +} // namespace modchip_rpc_wire
 diff --git a/ggml/src/ggml-rpc/transport.cpp b/ggml/src/ggml-rpc/transport.cpp
-index c7d9f53..88ebf29 100644
+index 1fb1748..e03a527 100644
 --- a/ggml/src/ggml-rpc/transport.cpp
 +++ b/ggml/src/ggml-rpc/transport.cpp
 @@ -8,6 +8,7 @@
@@ -1724,7 +1724,7 @@ index c7d9f53..88ebf29 100644
  
  #ifdef GGML_RPC_RDMA
  #  include <infiniband/verbs.h>
-@@ -134,7 +140,11 @@ struct socket_t::impl {
+@@ -210,7 +216,11 @@ struct socket_t::impl {
      ~impl();
      bool send_data(const void * data, size_t size);
      bool recv_data(void * data, size_t size);
@@ -1736,7 +1736,7 @@ index c7d9f53..88ebf29 100644
      void get_caps(uint8_t * local_caps);
      void update_caps(const uint8_t * remote_caps);
  
-@@ -546,6 +556,72 @@ bool socket_t::impl::rdma_recv(void * data, size_t size) {
+@@ -801,6 +811,72 @@ bool socket_t::impl::rdma_cm_activate(uint16_t remote_port) {
  
  #endif // GGML_RPC_RDMA
  
@@ -1809,7 +1809,7 @@ index c7d9f53..88ebf29 100644
  bool socket_t::impl::send_data(const void * data, size_t size) {
      LOG_DBG3("[%s] transport: %s, size: %s\n", __func__, use_rdma ? "RDMA" : "TCP", rpc_log_format_size(size).c_str());
  #ifdef GGML_RPC_RDMA_APPLE
-@@ -560,8 +636,11 @@ bool socket_t::impl::send_data(const void * data, size_t size) {
+@@ -815,8 +891,11 @@ bool socket_t::impl::send_data(const void * data, size_t size) {
      size_t bytes_sent = 0;
      while (bytes_sent < size) {
          size_t size_to_send = std::min(size - bytes_sent, MAX_CHUNK_SIZE);
@@ -1822,7 +1822,7 @@ index c7d9f53..88ebf29 100644
              LOG_ERROR("send failed (bytes_sent=%zu, size_to_send=%zu)\n",
                             bytes_sent, size_to_send);
              return false;
-@@ -587,6 +666,9 @@ bool socket_t::impl::recv_data(void * data, size_t size) {
+@@ -842,6 +921,9 @@ bool socket_t::impl::recv_data(void * data, size_t size) {
          size_t size_to_recv = std::min(size - bytes_recv, MAX_CHUNK_SIZE);
          ssize_t n = recv(fd, (char *)data + bytes_recv, size_to_recv, 0);
          if (n < 0) {
@@ -1832,7 +1832,7 @@ index c7d9f53..88ebf29 100644
              LOG_ERROR("recv failed (bytes_recv=%zu, size_to_recv=%zu)\n",
                             bytes_recv, size_to_recv);
              return false;
-@@ -600,6 +682,204 @@ bool socket_t::impl::recv_data(void * data, size_t size) {
+@@ -855,6 +937,204 @@ bool socket_t::impl::recv_data(void * data, size_t size) {
      return true;
  }
  
@@ -2037,7 +2037,7 @@ index c7d9f53..88ebf29 100644
  void socket_t::impl::get_caps(uint8_t * local_caps) {
      memset(local_caps, 0, RPC_CONN_CAPS_SIZE);
  #ifdef GGML_RPC_RDMA
-@@ -672,6 +952,24 @@ bool socket_t::impl::flush() {
+@@ -953,6 +1233,24 @@ bool socket_t::impl::flush() {
      return true;
  }
  
@@ -2062,7 +2062,7 @@ index c7d9f53..88ebf29 100644
  /////////////////////////////////////////////////////////////////////////////
  
  socket_t::socket_t(std::unique_ptr<impl> p) : pimpl(std::move(p)) {}
-@@ -686,10 +984,26 @@ bool socket_t::recv_data(void * data, size_t size) {
+@@ -967,10 +1265,26 @@ bool socket_t::recv_data(void * data, size_t size) {
      return pimpl->recv_data(data, size);
  }
  
@@ -2089,7 +2089,7 @@ index c7d9f53..88ebf29 100644
  void socket_t::get_caps(uint8_t * local_caps) {
      return pimpl->get_caps(local_caps);
  }
-@@ -723,69 +1037,164 @@ static bool set_reuse_addr(sockfd_t sockfd) {
+@@ -1004,69 +1318,164 @@ static bool set_reuse_addr(sockfd_t sockfd) {
      return ret == 0;
  }
  
@@ -2130,7 +2130,7 @@ index c7d9f53..88ebf29 100644
          return nullptr;
      }
      LOG_DBG("[%s] accepted client connection\n", __func__);
-     return socket_ptr(new socket_t(std::make_unique<impl>(client_socket_fd)));
+     return socket_ptr(new socket_t(std::make_unique<impl>(client_socket_fd, true)));
  }
  
 -socket_ptr socket_t::create_server(const char * host, int port) {

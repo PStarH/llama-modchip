@@ -1,13 +1,13 @@
 {
-  description = "patched llama.cpp MaxQ inference engine (Qwen4-35B-A3B, SealKV, RouteCrack 2.0, Quantized Split-KV, HARP-Cache v2)";
+  description = "patched llama.cpp MaxQ inference engine (0-GPU CPU-RAM MoE Cache, Qwen4-35B-A3B, SealKV, RouteCrack 2.0, Quantized Split-KV, HARP-Cache v2)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # Base engine, pinned to the exact commit asserted by LLAMA_COMMIT in
-    # scripts/build_zen5_llama.sh. patches/llama-modchip-v4.1.0.patch applies on top.
+    # scripts/build_zen5_llama.sh. patches/llama-modchip-v4.2.0.patch applies on top.
     llama-cpp = {
-      url = "github:ggml-org/llama.cpp/017c3a785bf2118947b3593f5f7696d4225f0306";
+      url = "github:ggml-org/llama.cpp/0e66caddc718cfabf35b7c04c4097a8cfa26eb4e";
       flake = false;
     };
   };
@@ -22,7 +22,7 @@
     forAllSystems = f:
       nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
-    buildNumber = "12981";
+    buildNumber = "13449";
 
     bf16Variants = ["cooperlake" "zen4" "sapphirerapids"];
 
@@ -46,12 +46,11 @@
       assert lib.assertOneOf "isa" isa ["dispatch" "avx2" "avx512"];
         stdenv.mkDerivation {
           pname = "llama-modchip" + lib.optionalString (!dispatch) "-${isa}";
-          version = "4.1.0";
+          version = "4.2.0";
 
           src = llama-cpp;
           patches = [
-            ./patches/llama-modchip-v4.1.0.patch
-            ./patches/modchip-sf1bit-eos-pin.patch
+            ./patches/llama-modchip-v4.2.0.patch
           ];
 
           nativeBuildInputs = [cmake pkg-config];

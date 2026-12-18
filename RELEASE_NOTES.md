@@ -1,12 +1,75 @@
-# Release Notes - llama-modchip (v4.1.1 & main)
+# Release Notes - llama-modchip (v4.2.0)
 
 > **Quick Links:** [Overview (`README.md`)](README.md) · [Multi-Node Cluster Guide (`docs/MULTI_NODE_CLUSTER.md`)](docs/MULTI_NODE_CLUSTER.md) · [LUT-VQ3-64 & MaxQ-v4 Quality Gate (`benchmarks/QUALITY_GATE_VQ3_64.md`)](benchmarks/QUALITY_GATE_VQ3_64.md) · [Technical Architecture (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [Windows Port & Hybrid Pack (`windows/README.md`)](windows/README.md) · [Fractal-MoE Quality Gate (`benchmarks/FRACTAL_MOE_QUALITY_GATE.md`)](benchmarks/FRACTAL_MOE_QUALITY_GATE.md) · [`RouteCrack 2.0` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Engineering FAQ (`FAQ.md`)](FAQ.md)
 
 ---
 
-## Unreleased on `main` — Hardened Multi-Node Cluster, `SF1Bit` EOS-Pin Patch, Security Hardening & Supported Model Updates
+## v4.2.0 - 0-GPU CPU-RAM MoE Cache (`--moe-cache-cpu-mib`), 763B `DeepSeek-V4.1` in `< 64 GiB` RAM, Baked `SF1Bit` EOS/EOM Pinning, & Upstream `b13449` Rebase
 
-Landed on `main` after `v4.1.1` (leaving [`patches/llama-modchip-v4.1.0.patch`](patches/llama-modchip-v4.1.0.patch) 100% untouched):
+> **Verified Pure-CPU Breakthrough (`Ryzen 9 9955HX`, 16C Zen 5, 74 GiB RAM host limit, PCIe Gen4 NVMe, 0 GPU, `Swap = 0 B`, `DeepSeek-V4.1-Flash-1214` 763.2B / `213.45 GiB` on disk, [`JSON`](benchmarks/results/dsv41_763b_cpu_moe_cache_v42.json)):**
+> - **Zero-RAM `RouteCrack 2.0` + `SF1Bit` (`--moe-cache-cpu-mib 56000`, `classlru`, `0 MiB` extra drafter RAM):** **`5.87 tok/s`** warm `T3` decode (`6.88 tok/s` 3s peak, `3.53 tok/s` cold `T1`, `10.18 tok/s` 653-token prefill), **`94.30%` 3-turn / `95.51%` 5-turn expert cache hit rate**, **`61.57 GiB`** peak `VmHWM` (`60.32 GiB` 3-turn), and **`69.04 GiB`** 3-turn NVMe read (**`-27.1%`** NVMe I/O vs. neural `DSpark` drafting) in `2.52s` boot time with `0 B` swap.
+> - **`DSpark` Neural Speculation + Target `SF1Bit` (`--moe-cache-cpu-mib 46000`, `classlru`, `dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf`):** **`6.44 tok/s`** warm `T3` decode (**`8.16 tok/s`** 3s peak, `6.17 tok/s` `T4`, `54.0%` accept), **`59.08 GiB`** 3-turn peak `VmHWM` (`58.98 GiB` on 653-token prefill, `0 B` swap), and **`3/3` bit-identical `SHA-256` parity** against exact `Q6_K` target decoding.
+> - **Plain `N=1` Baseline (`--moe-cache-cpu-mib 56000`, `classlru`, no speculation):** `5.60 tok/s` warm `T3` (`5.76` peak, `2.45` cold `T1`, `92.90%` hit rate, `72.96 GiB` `VmHWM` before `v4.2.0` per-layer prefill release and selective repack tuning).
+
+### What Is New in v4.2.0
+
+1. **0-GPU CPU-RAM MoE Cache (`--moe-cache-cpu-mib` / `LLAMA_ARG_MOE_CACHE_CPU_MIB`, `src/llama-moe-cache.{h,cpp}`, `src/llama-model.cpp`):**
+   - Allocates a bounded 2 MiB-aligned anonymous RAM slot bank (`MADV_HUGEPAGE` on Linux) for disk-backed MoE experts on 0-GPU or CPU-layer hosts, streaming misses directly from NVMe via **`O_DIRECT`** so the Linux page cache never double-buffers hundreds of gigabytes of cold expert shards.
+   - Defaults to **`classlru`** eviction in CPU mode (override via `LLAMA_MOE_CACHE_POLICY=classlru|tinylfu|lru`), with automatic prefill bypass above 8 tokens (`LLAMA_MOE_CACHE_PREFILL_BYPASS`) and per-layer **`MADV_DONTNEED`** release (`build_prefill_release` / `flush_mmap_bypass`) so large prompt prefills do not blow past a 64 GiB memory ceiling.
+   - Enables **selective dense `CPU_REPACK`** (`no_moe_repack = true` when `--moe-cache-cpu-mib > 0`), keeping always-active dense attention and shared-expert projections repacked for AVX-512/AVX2 while leaving routed MoE experts lazily mmap-backed for direct I/O.
+2. **Natively Baked `SF1Bit` EOS/EOM Pinning, `96 MiB` Auto-OCB, & Exact `DFlash`/`DSpark` Draft Head (`ggml/src/ggml-cpu/sf1bit_lmhead.h`, `src/llama-graph.cpp`):**
+   - Folds Stage-2 pinning of `vocab.token_eos()`, `vocab.token_eot()`, `vocab.token_eom()`, `vocab.is_eog()`, and `vocab.is_control()` tokens (`op_params[4..13]`, `sf1bit_pin_spec_t`) directly into [`patches/llama-modchip-v4.2.0.patch`](patches/llama-modchip-v4.2.0.patch), retiring the standalone additive `patches/archive/modchip-sf1bit-eos-pin.patch`.
+   - Raises the automatic `SF1Bit-OCB` activation threshold from `64 MiB` to **`96 MiB`** (`D >= 3072 && full_bytes > 96 MiB`), so sub-96 MiB 1-bit sign tables such as `DeepSeek-V4.1` stay full-width without OCB channel truncation while giant 248K+ vocabularies still stay L3-resident.
+   - Automatically bypasses `SF1Bit` screening on masked-diffusion `DFlash`/`DSpark` draft heads (`LLM_ARCH_DFLASH`, `k_top = 0`) so draft probabilities remain exact while the target `output.weight` projection runs at full `SF1Bit` speed (`3/3` bit-exact `SHA-256` parity on `DeepSeek-V4.1-Flash-1214`).
+3. **Upstream `ggml-org/llama.cpp @ 0e66caddc` (`b13449`) Rebase & Full `v4.1.1` + Cluster Parity:**
+   - Rebases all `llama-modchip` subsystems cleanly onto `ggml-org/llama.cpp @ 0e66caddc718cfabf35b7c04c4097a8cfa26eb4e` (`b13449`), preserving upstream `GGML_TYPE_PTQ1_0 = 143` (added to `scripts/gguf_tensor_type.py`) alongside zero-collision `GGML_TYPE_FRACTAL_64 = 44` and `GGML_TYPE_VQ3_64 = 45`.
+   - Ships the rebased hardened multi-node RPC cluster patch ([`patches/modchip-rpc-cluster.patch`](patches/modchip-rpc-cluster.patch), `./modchip cluster`, [guide](docs/MULTI_NODE_CLUSTER.md)) and carries forward every `v4.1.1` gateway, launcher, installer, and `flake.lock` security guard.
+
+### Verified `DeepSeek-V4.1-Flash-1214` (`763.2B`) Benchmarks (`Ryzen 9 9955HX`, 16C Zen 5, 0 GPU, `Swap = 0 B`)
+
+| Configuration | Cache Cap | Boot | `VmHWM` (`3t` / `653p`) | Cold `T1` | Warm `T3` | `3s` Peak | `653p` Prefill | Hit Rate (`3t` / `5t`) | `3t` NVMe Read |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Plain `N=1` Baseline | `56,000 MiB` | `1.5s` | `72.96 GiB` | `2.45 t/s` | `5.60 t/s` | `5.76 t/s` | `10.08 t/s` (`626p`) | `92.90%` | - |
+| **`v4.2.0` `RouteCrack 2.0` + `SF1Bit`** | **`56,000 MiB`** | **`2.52s`** | **`60.32` / `61.57 GiB`** | **`3.53 t/s`** | **`5.87 t/s`** | **`6.88 t/s`** | **`10.18 t/s`** | **`94.30%` / `95.51%`** | **`69.04 GiB`** (`-27.1%`) |
+| **`v4.2.0` `DSpark` + Target `SF1Bit`** | **`46,000 MiB`** | `8.5s` | **`59.08` / `58.98 GiB`** | `2.81 t/s` | **`6.44 t/s`** | **`8.16 t/s`** | `10.00 t/s` | `92.51%` | `94.67 GiB` (`3/3` exact) |
+
+### Quick Start (`v4.2.0` 0-GPU CPU-RAM MoE Cache)
+
+```bash
+# DeepSeek-V4.1-Flash-1214 (763.2B, 213.45 GiB on disk) in < 64 GiB RAM with zero-RAM RouteCrack 2.0 + SF1Bit:
+RC_TABLES_DIR=/nonexistent ./llama-server-modchip-linux-x86_64-avx512 \
+  -m DeepSeek-V4.1-Flash-1214-00001-of-00009.gguf \
+  --moe-cache-cpu-mib 56000 --spec-type routecrack2 --sf1bit-lmhead both \
+  -c 32768 -np 1 -fa on -ctk q8_0 -ctv q8_0 -t 15 -tb 15 --poll 0 --poll-batch 0 --jinja
+
+# Optional DSpark neural drafter + target SF1Bit (6.44 tok/s warm, 8.16 peak, 59.08 GiB VmHWM, 3/3 bit-exact):
+RC_TABLES_DIR=/nonexistent ./llama-server-modchip-linux-x86_64-avx512 \
+  -m DeepSeek-V4.1-Flash-1214-00001-of-00009.gguf \
+  -md dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf \
+  --moe-cache-cpu-mib 46000 --sf1bit-lmhead both \
+  -c 32768 -np 1 -fa on -ctk q8_0 -ctv q8_0 -t 15 -tb 15 --poll 0 --poll-batch 0 --jinja
+```
+
+### 14 Rebuilt Static-libgomp Portable GLIBC 2.30 Linux x86_64 Artifacts, Tarball & Patch (v4.2.0 SHA256SUMS)
+Built on ubuntu:20.04 (`g++-10.5.0` + CMake `3.31.6`, `GLIBC <= 2.30`, static `libgomp.a` + `libstdc++.a` + `libgcc.a`, `0 %zmm` in `-avx2`, `0 vdpbf16ps` in `-avx512`, `0` dynamic `libgomp`/`libstdc++`/`libssl` dependencies, `165/165` `test-llama-archs` PASS on both ISAs):
+- `9e3863eea061840b843ca96dff3b7c5a2a2fae525e72c67d0c9d97c6a2217d01`  `llama-modchip-v4.2.0.patch`
+- `7037c09f963a510d772704ccce9c23e3613609cac515d812478f572992c13b94`  `llama-server-modchip-linux-x86_64-avx512`
+- `8aac427c55d86fd459eb3265480b330ad10ec9ecd57bca2b6cf7673ccf358900`  `llama-server-modchip-linux-x86_64-avx2` (and `llama-server-modchip-linux-x86_64`)
+- `c42b5a7562310e43f38bc0da49ce717bcf9ba840980ce3aa79bb66c980633f71`  `llama-cli-modchip-linux-x86_64-avx512`
+- `f89d120b992baddc18b1fcd383aae3f46cdc5a82fea24b7a2c8f7888a973d8d3`  `llama-cli-modchip-linux-x86_64-avx2` (and `llama-cli-modchip-linux-x86_64`)
+- `01d770148d4e3d016b0539b597a84256cb31844df78d7f28b928ab79ffc74f16`  `llama-bench-modchip-linux-x86_64-avx512`
+- `605f7a031d6cee32606530941aa18184ece69ad95440b03ba2ac1ed75af7b819`  `llama-bench-modchip-linux-x86_64-avx2`
+- `32fcf829e7861cbbfeae9fb9ee6bf8a6e5389a00c71e8d7ad8bb7b558822ebbf`  `llama-perplexity-modchip-linux-x86_64-avx512`
+- `2076fd27a27542039ee194cdc37f24d44852ba8a0dc06998831610c31e68898d`  `llama-perplexity-modchip-linux-x86_64-avx2`
+- `cf8a04e07ae4ae1efcb34e2bced0bc230af06ed044022f90c2247d5338874d5a`  `llama-quantize-modchip-linux-x86_64-avx512`
+- `c7a63c827a73c0b25856ede7e28cef4ef20674be54afb8dd1466d39327ef20e8`  `llama-quantize-modchip-linux-x86_64-avx2`
+- `9466b8e8ba32dda908074ff8cadd52c14e046ced798d25df6f75c4105f1acb03`  `llama-modchip-v4.2.0-linux-x86_64.tar.gz`
+
+---
+
+## Pre-v4.2.0 `main` History (Included in `v4.2.0`)
+
+Landed on `main` after `v4.1.1` (originally leaving [`patches/archive/llama-modchip-v4.1.0.patch`](patches/archive/llama-modchip-v4.1.0.patch) untouched; now rebased and folded into `v4.2.0`):
 
 ### 1. Hardened Multi-Node CPU/Hybrid Cluster (`./modchip cluster`, PR #84, `319ba9b`)
 
@@ -21,10 +84,10 @@ Pools RAM across 2 or more heterogeneous machines over standard 1 Gbps Ethernet 
   - Subcommands `keygen`, `worker`, `plan`, `doctor`, `start`, `status`, `stop`, supporting Mode A (managed encrypted `--ssh-workers` tunnels, workers bound strictly `127.0.0.1`) and Mode B (trusted switched LAN with `--token-file` admission auth; post-handshake TCP frames plaintext). Also explicitly sets `LLAMA_BACKEND_URL` for the cluster gateway so stale inherited environment variables are overridden.
   - Default `-sm layer` pipeline split with anchored coordinator pinning (`output.weight`, `output_norm.weight`, generalized `NextN/MTP` layers `blk.<trunk>..blk.<total-1>`, exact `-ngl` math) keeps `SF1Bit-OCB` and `RouteCrack 2.0` local and cuts return wire traffic dramatically on 1 Gbps LAN while preserving native `FRACTAL_64`/`VQ3_64` worker speed.
 
-### 2. Additive `SF1Bit` EOS/EOG Token Pinning (`patches/modchip-sf1bit-eos-pin.patch`, `aa01dc3` + Wiring/Hardening)
+### 2. Additive `SF1Bit` EOS/EOG Token Pinning (Archived in `patches/archive/modchip-sf1bit-eos-pin.patch`; Baked into `v4.2.0`)
 
-- **Stage-2 EOG & Control Token Pinning:** Pins `vocab.token_eos()`, `vocab.token_eot()`, `vocab.token_eom()`, `vocab.is_eog()`, and `vocab.is_control()` tokens (`up to 64` per vocabulary) directly into the Stage-2 exact shortlist in [`patches/modchip-sf1bit-eos-pin.patch`](patches/modchip-sf1bit-eos-pin.patch) (`ggml/src/ggml-cpu/sf1bit_lmhead.h` + `src/llama-graph.cpp`), preventing EOS/stop-token suppression when running `--sf1bit-lmhead both`.
-- **Cache-Key & Bounds Hardening + Build Integration:** Includes `vocab.token_eom()` in the pin cache key and `id >= 0 && id < pin.lo_cnt` bounds protection; verified via 3-ISA ASan+UBSan tests ([`speculative/cpp/test_sf1bit_pin.cpp`](speculative/cpp/test_sf1bit_pin.cpp)); wired automatically after `patches/llama-modchip-v4.1.0.patch` in [`scripts/build_zen5_llama.sh`](scripts/build_zen5_llama.sh), [`fedora/nemotron.sh`](fedora/nemotron.sh), [`apple-silicon/build-dsv4-engine.sh`](apple-silicon/build-dsv4-engine.sh), [`windows/build_patched_engine.ps1`](windows/build_patched_engine.ps1), and [`flake.nix`](flake.nix), and enforced in [`scripts/preflight_release_check.py`](scripts/preflight_release_check.py).
+- **Stage-2 EOG & Control Token Pinning:** Pins `vocab.token_eos()`, `vocab.token_eot()`, `vocab.token_eom()`, `vocab.is_eog()`, and `vocab.is_control()` tokens (`up to 64` per vocabulary) directly into the Stage-2 exact shortlist (originally in [`patches/archive/modchip-sf1bit-eos-pin.patch`](patches/archive/modchip-sf1bit-eos-pin.patch), now natively baked into [`patches/llama-modchip-v4.2.0.patch`](patches/llama-modchip-v4.2.0.patch)), preventing EOS/stop-token suppression when running `--sf1bit-lmhead both`.
+- **Cache-Key & Bounds Hardening + Build Integration:** Includes `vocab.token_eom()` in the pin cache key and `id >= 0 && id < pin.lo_cnt` bounds protection; verified via 3-ISA ASan+UBSan tests ([`speculative/cpp/test_sf1bit_pin.cpp`](speculative/cpp/test_sf1bit_pin.cpp)) and enforced in [`scripts/preflight_release_check.py`](scripts/preflight_release_check.py).
 
 ### 3. Community Benchmarks, Model Support, Security & Documentation Hygiene (`9eb2166`, `0a67912`, + Hardening)
 

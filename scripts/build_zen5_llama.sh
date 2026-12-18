@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# build_zen5_llama.sh — Build Unified llama-modchip v4.1.0 Engine (Qwen4-35B-A3B + Native CPU SealKV + RouteCrack 2.0 + Quantized Split-KV + HARP-Cache v2)
-# Base commit : ggml-org/llama.cpp 017c3a785bf2118947b3593f5f7696d4225f0306
-# Patch       : patches/llama-modchip-v4.1.0.patch
+# build_zen5_llama.sh - Build Unified llama-modchip v4.2.0 Engine (0-GPU CPU-RAM MoE Cache + Qwen4-35B-A3B + Native CPU SealKV + RouteCrack 2.0 + Quantized Split-KV + HARP-Cache v2)
+# Base commit : ggml-org/llama.cpp 0e66caddc718cfabf35b7c04c4097a8cfa26eb4e
+# Patch       : patches/llama-modchip-v4.2.0.patch
 # Architectures: Qwen4-35B-A3B & Qwen3.8-Flash-Next (qwen4exp), DeepSeek-V4 (deepseek4), Nemotron-3.5 (nemotron_h_moe), Qwen3.5-MoE, Inkling-2-Mini (inkling2)
 # Speculative  : RouteCrack 2.0 (--spec-type routecrack2: MTP / RCPredictor + Two-Zone Suffix + Stockfish-PVS + L1 Micro-Arbiter)
 # Custom Types : GGML_TYPE_FRACTAL_64 = 44 (30 B/64, CPU + Metal GPU), GGML_TYPE_VQ3_64 = 45 (24 B/64, CPU)
@@ -10,13 +10,12 @@ set -euo pipefail
 
 LLAMA_DIR="${1:-./llama.cpp}"
 BUILD_DIR="${BUILD_DIR:-${LLAMA_DIR}/build}"
-LLAMA_COMMIT="017c3a785bf2118947b3593f5f7696d4225f0306"
-LLAMA_BUILD_NUM="12981"
+LLAMA_COMMIT="0e66caddc718cfabf35b7c04c4097a8cfa26eb4e"
+LLAMA_BUILD_NUM="13449"
 export HF_UI_VERSION="${HF_UI_VERSION:-b${LLAMA_BUILD_NUM}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-PATCH_FILE="${REPO_ROOT}/patches/llama-modchip-v4.1.0.patch"
-EOS_PIN_PATCH_FILE="${REPO_ROOT}/patches/modchip-sf1bit-eos-pin.patch"
+PATCH_FILE="${REPO_ROOT}/patches/llama-modchip-v4.2.0.patch"
 RPC_PATCH_FILE="${REPO_ROOT}/patches/modchip-rpc-cluster.patch"
 OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
@@ -78,33 +77,20 @@ if [[ "${RESET_LLAMA_TREE:-0}" == "1" ]]; then
     reset_tree
 fi
 
-echo "[*] Applying unified llama-modchip v4.0 patch ($(basename "$PATCH_FILE"))..."
+echo "[*] Applying unified llama-modchip v4.2.0 patch ($(basename "$PATCH_FILE"))..."
 if git -C "$LLAMA_DIR" apply --reverse --check "$PATCH_FILE" 2>/dev/null; then
-    echo "[i] llama-modchip-v4.1.0.patch already applied cleanly in $LLAMA_DIR."
+    echo "[i] llama-modchip-v4.2.0.patch already applied cleanly in $LLAMA_DIR."
 elif git -C "$LLAMA_DIR" apply --check "$PATCH_FILE" 2>/dev/null; then
     git -C "$LLAMA_DIR" apply "$PATCH_FILE"
-    echo "[+] llama-modchip-v4.1.0.patch applied cleanly."
+    echo "[+] llama-modchip-v4.2.0.patch applied cleanly."
 else
-    echo "[*] Resetting $LLAMA_DIR working tree to clean $LLAMA_COMMIT before applying llama-modchip-v4.1.0.patch..."
+    echo "[*] Resetting $LLAMA_DIR working tree to clean $LLAMA_COMMIT before applying llama-modchip-v4.2.0.patch..."
     reset_tree
     if git -C "$LLAMA_DIR" apply --check "$PATCH_FILE"; then
         git -C "$LLAMA_DIR" apply "$PATCH_FILE"
-        echo "[+] llama-modchip-v4.1.0.patch applied cleanly."
+        echo "[+] llama-modchip-v4.2.0.patch applied cleanly."
     else
         echo "[!] ERROR: Failed to apply $PATCH_FILE onto $LLAMA_DIR (expected commit $LLAMA_COMMIT)." >&2
-        exit 1
-    fi
-fi
-
-if [[ -f "$EOS_PIN_PATCH_FILE" ]]; then
-    echo "[*] Applying SF1Bit EOS/special-token Stage-2 pinning patch ($(basename "$EOS_PIN_PATCH_FILE"))..."
-    if git -C "$LLAMA_DIR" apply --reverse --check "$EOS_PIN_PATCH_FILE" 2>/dev/null; then
-        echo "[i] modchip-sf1bit-eos-pin.patch already applied cleanly in $LLAMA_DIR."
-    elif git -C "$LLAMA_DIR" apply --check "$EOS_PIN_PATCH_FILE"; then
-        git -C "$LLAMA_DIR" apply "$EOS_PIN_PATCH_FILE"
-        echo "[+] modchip-sf1bit-eos-pin.patch applied cleanly."
-    else
-        echo "[!] ERROR: Failed to apply $EOS_PIN_PATCH_FILE onto $LLAMA_DIR." >&2
         exit 1
     fi
 fi

@@ -2,9 +2,9 @@
 
 # llama-modchip
 
-High-throughput CPU and hybrid inference for 3B to 284B Sparse Mixture-of-Experts models on standard 16 GB, 24 GB, 32 GB, and 64 GB machines without requiring a GPU. Combines donor-free `MaxQ` quantization, multi-ISA SIMD and Metal kernels, `RouteCrack 2.0` speculative decoding, and hardened multi-node RAM pooling behind one CLI and OpenAI-compatible SSE gateway.
+High-throughput CPU and hybrid inference for 3B to 763B Sparse Mixture-of-Experts models on standard 16 GB, 24 GB, 32 GB, and 64 GB machines without requiring a GPU. Combines a bounded 0-GPU CPU-RAM MoE cache (`--moe-cache-cpu-mib`), donor-free `MaxQ` quantization, multi-ISA SIMD and Metal kernels, `RouteCrack 2.0` speculative decoding, and hardened multi-node RAM pooling behind one CLI and OpenAI-compatible SSE gateway.
 
-[![Release](https://img.shields.io/badge/release-v4.1.1-3fb950?style=flat-square)](https://github.com/synchopate/llama-modchip/releases/tag/v4.1.1)
+[![Release](https://img.shields.io/badge/release-v4.2.0-3fb950?style=flat-square)](https://github.com/synchopate/llama-modchip/releases/tag/v4.2.0)
 [![License](https://img.shields.io/badge/license-Apache%202.0-58a6ff?style=flat-square)](LICENSE)
 [![Technical Paper PDF](https://img.shields.io/badge/paper-technical%20PDF-b31b1b?style=flat-square)](paper/llama-modchip-paper.pdf)
 [![HF Fleet](https://img.shields.io/badge/Hugging%20Face-MaxQ%20Fleet-ffcc00?style=flat-square)](https://huggingface.co/collections/Synchopate/maxq-zero-gpu-frontier-fleet-v311-6afb6e2d63dfd573b4b1a95f)
@@ -13,8 +13,8 @@ High-throughput CPU and hybrid inference for 3B to 284B Sparse Mixture-of-Expert
 
 <table>
 <tr>
+<td align="center"><b>5.87 to 6.44 tok/s (8.16 peak)</b><br><sub>DeepSeek-V4.1 763.2B in &lt; 64 GiB RAM (0 GPU)</sub></td>
 <td align="center"><b>28.25 to 31.52 tok/s</b><br><sub>Qwen4 35B on 24 GB CPU only</sub></td>
-<td align="center"><b>85.33% MMLU · 6.03 PPL</b><br><sub>Qwen4 Q8-Smart in 49.1 GB</sub></td>
 <td align="center"><b>227.4 prefill / 13.87 decode tok/s</b><br><sub>Inkling-2-Mini Monza-RS v3 on Zen 5</sub></td>
 <td align="center"><b>15.34 avg / 21.38 code tok/s</b><br><sub>Qwen3.8 MaxQ-64GB speculative decode</sub></td>
 </tr>
@@ -35,32 +35,39 @@ High-throughput CPU and hybrid inference for 3B to 284B Sparse Mixture-of-Expert
 Clone the latest release tag and run one setup command to detect your RAM tier, verify model checksums, and launch local chat:
 
 ```bash
-git clone --branch v4.1.1 --depth 1 https://github.com/synchopate/llama-modchip.git
+git clone --branch v4.2.0 --depth 1 https://github.com/synchopate/llama-modchip.git
 cd llama-modchip
 ./modchip setup
 ./modchip chat
 ```
 
-To run a standalone preset directly, pass `--preset monza` for Inkling-2-Mini or `--preset unlimited-svg` for Vision-to-SVG. On a clean Linux machine without cloning manually, run the commit-pinned bootstrap below. It requires `git` by default unless `MODCHIP_ALLOW_UNVERIFIED_TAR=1` is exported:
+To run a standalone preset directly, pass `--preset monza` for Inkling-2-Mini or `--preset unlimited-svg` for Vision-to-SVG. On a clean Linux machine without cloning manually, run the tag-pinned bootstrap below (or set `MODCHIP_BOOTSTRAP_COMMIT=<40-hex>` to pin an exact commit). It requires `git` by default unless `MODCHIP_ALLOW_UNVERIFIED_TAR=1` is exported:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/f2399d0fb5bf1a7a51d7d3a8199a20532f1aa747/install.sh | MODCHIP_BOOTSTRAP_COMMIT=f2399d0fb5bf1a7a51d7d3a8199a20532f1aa747 bash
+curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/v4.2.0/install.sh | MODCHIP_BOOTSTRAP_REF=v4.2.0 bash
 ```
 
-**Release vs. `main` status:** Release **`v4.1.1`** adds gateway, launcher, and installer security hardening on top of the **`v4.1.0`** prebuilt portable Linux binaries and [`patches/llama-modchip-v4.1.0.patch`](patches/llama-modchip-v4.1.0.patch). Clone `main` and compile from source with `./scripts/build_zen5_llama.sh ./workspace/llama.cpp` if you want multi-node RAM pooling via `./modchip cluster` or EOS token pinning via [`patches/modchip-sf1bit-eos-pin.patch`](patches/modchip-sf1bit-eos-pin.patch) when running `Nemotron-120B` with `--sf1bit-lmhead both`.
+**What ships in `v4.2.0`:** Release **`v4.2.0`** rebases [`patches/llama-modchip-v4.2.0.patch`](patches/llama-modchip-v4.2.0.patch) and the prebuilt portable Linux `x86_64` binaries (`GLIBC <= 2.30`, `165/165` `test-llama-archs` PASS) onto `ggml-org/llama.cpp @ 0e66caddc` (`b13449`). It adds the **0-GPU CPU-RAM MoE Cache** (`--moe-cache-cpu-mib`, `O_DIRECT`, `classlru`, per-layer `MADV_DONTNEED`, selective dense `CPU_REPACK`) for running 763.2B `DeepSeek-V4.1-Flash-1214` (`213.45 GiB` on disk) inside `< 64 GiB` RAM, natively bakes `SF1Bit` EOS/EOM Stage-2 pinning (`96 MiB` auto-OCB threshold, exact DFlash/DSpark draft head) into the single unified patch, and includes full `v4.1.1` security hardening plus the rebased multi-node RPC cluster patch ([`patches/modchip-rpc-cluster.patch`](patches/modchip-rpc-cluster.patch)).
 
 <details>
-<summary><b>Direct Portable Binary Run (`v4.1.0` Linux `x86_64`) &amp; Runtime Flags</b></summary>
+<summary><b>Direct Portable Binary Run (`v4.2.0` Linux `x86_64`) &amp; Runtime Flags</b></summary>
 <br/>
 
 ```bash
 BIN_ISA=$(grep -q "avx512f" /proc/cpuinfo && grep -Eq "avx512_?vbmi" /proc/cpuinfo && grep -Eq "avx512_?vnni" /proc/cpuinfo && echo "avx512" || echo "avx2")
-curl -fLO "https://github.com/synchopate/llama-modchip/releases/download/v4.1.0/llama-server-modchip-linux-x86_64-${BIN_ISA}"
-curl -fLO "https://github.com/synchopate/llama-modchip/releases/download/v4.1.0/SHA256SUMS"
+curl -fLO "https://github.com/synchopate/llama-modchip/releases/download/v4.2.0/llama-server-modchip-linux-x86_64-${BIN_ISA}"
+curl -fLO "https://github.com/synchopate/llama-modchip/releases/download/v4.2.0/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing && chmod +x "llama-server-modchip-linux-x86_64-${BIN_ISA}"
 
 N_CORES=$(lscpu -p=CORE,SOCKET 2>/dev/null | grep -v '^#' | sort -u | wc -l)
 THREADS=$(( N_CORES > 1 ? N_CORES - 1 : 1 ))
+
+# 64 GB Tier (0-GPU CPU-RAM MoE Cache): DeepSeek-V4.1-Flash-1214 763.2B (213.45 GiB on disk -> < 64 GiB RAM)
+env RC_TABLES_DIR=/nonexistent "./llama-server-modchip-linux-x86_64-${BIN_ISA}" \
+  -m ./DeepSeek-V4.1-Flash-1214-00001-of-00009.gguf \
+  --moe-cache-cpu-mib 56000 --spec-type routecrack2 --sf1bit-lmhead both \
+  -c 32768 -np 1 -fa on -ctk q8_0 -ctv q8_0 --jinja \
+  -t "$THREADS" -tb "$THREADS" --poll 0 --poll-batch 0 --port 8080
 
 # 64 GB Tier: Qwen3.8-Flash-Next-MaxQ-64GB
 hf download Synchopate/Qwen3.8-Flash-Next-MaxQ-64GB-GGUF --include "Qwen3.8-Flash-Next-MaxQ-64GB-*.gguf" --local-dir ./qwen38-64gb
@@ -95,8 +102,8 @@ env RC_TABLES_DIR=/nonexistent "./llama-server-modchip-linux-x86_64-${BIN_ISA}" 
 | Command | Action |
 | :--- | :--- |
 | **`./modchip setup`** | Detects RAM tier and CPU ISA, downloads verified GGUFs and binaries |
-| **`./modchip download-bin [--all-tools]`** | Installs `v4.1.0` portable Linux `x86_64` binaries |
-| **`./modchip cluster <subcmd>`** | Orchestrates multi-node RAM pooling on `main` ([guide](docs/MULTI_NODE_CLUSTER.md)) |
+| **`./modchip download-bin [--all-tools]`** | Installs `v4.2.0` portable Linux `x86_64` binaries |
+| **`./modchip cluster <subcmd>`** | Orchestrates multi-node RAM pooling ([guide](docs/MULTI_NODE_CLUSTER.md)) |
 | **`./modchip start` / `stop`** | Launches or stops `llama-server` (`:8789`) and SSE gateway (`:8787`) |
 | **`./modchip chat` / `web`** | Opens terminal chat or browser HUD at `http://127.0.0.1:8787` |
 | **`./modchip bench` / `eval` / `status`** | Runs CPU speed benchmark, quality gate, or memory/THP check |
@@ -110,9 +117,10 @@ Each row targets a specific host memory tier at 32K context with zero swap on a 
 
 | RAM Tier | Model & Preset | Disk Size | Peak Memory | Zen 5 CPU Speed | Format & Runtime |
 | :---: | :--- | :---: | :---: | :---: | :--- |
+| **64 GB** *(NVMe Cache)* | **`DeepSeek-V4.1-Flash-1214` (`763.2B`)** | `213.45 GiB` (9 shards) | `59.08` to `61.57 GiB` (`0 B` swap) | `5.87` RC2 / `6.44` DSpark (`8.16` peak) | Standard GGUF with `--moe-cache-cpu-mib` + `O_DIRECT` |
 | **64 GB** | **[`Qwen3.8-MaxQ-64GB`](https://huggingface.co/Synchopate/Qwen3.8-Flash-Next-MaxQ-64GB-GGUF)** | `53.99 GiB` | `48.35 GiB` (`<= 60` cap) | `15.64` avg / `22.00` code tok/s | Standard GGUF with zero-copy repacking |
 | **64 GB** | **[`DeepSeek-V4-MaxQ-v4`](https://huggingface.co/Synchopate/DeepSeek-V4-Flash-0731-MaxQ-v4-64GB-CPU-GGUF)** | `57.99 GiB` | `~60.5 GiB` working set | `7.79` avg / `12.31` code tok/s | Standard types; needs `modchip` bias loader |
-| **64 GB** *(Opt-In)* | **[`Nemotron-120B-MaxQ-64GB`](https://huggingface.co/Synchopate/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-MaxQ-64GB-Abliterated-GGUF)** | `54.27 GiB` + vision/MTP | `64.1 GiB` at `256K` ctx | `9.8` to `14.7` tok/s | Standard GGUF; build `main` for EOS pinning |
+| **64 GB** *(Opt-In)* | **[`Nemotron-120B-MaxQ-64GB`](https://huggingface.co/Synchopate/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-MaxQ-64GB-Abliterated-GGUF)** | `54.27 GiB` + vision/MTP | `64.1 GiB` at `256K` ctx | `9.8` to `14.7` tok/s | Standard GGUF; `v4.2.0` includes baked EOS/EOM pinning |
 | **32 GB** | **[`Qwen3.8-MaxQ-32GB`](https://huggingface.co/Synchopate/Qwen3.8-Flash-Next-MaxQ-32GB-GGUF)** | `35.71 GiB` (lazy PLE) | `28.26 GiB` (`<= 28.5` cap) | `14.58` avg / `15.31` code tok/s | NVMe `mmap` PLE with `modchip` bias loader |
 | **16 GB** | **[`Nemotron-30B-MaxQ-16GB`](https://huggingface.co/Synchopate/NVIDIA-Nemotron-3.5-30B-A3B-MaxQ-16GB-GGUF)** / `VQ3-64` | `13.30` to `14.36 GiB` | `~15.0` to `17.3 GiB` | `22.64` base / `28.20` speculative | `MaxQ-16GB` standard GGUF; `VQ3-64` uses slot `45` |
 | **16–32 GB** | **[`Inkling-2-Mini Monza-RS v3`](https://huggingface.co/Synchopate/Inkling-2-Mini-Monza-RS-v3-GGUF)** | `14.34 GiB` | Fits `24 GB` Mac / `32 GB` PC | `227.4` prefill / `13.87` decode | Standard GGUF; Apache 2.0 (`--preset monza`) |
@@ -181,19 +189,19 @@ e51a7ae9861c811807b1996031257c8570d8cfb0f8e67f44c9e5f011c358b399  Qwen4-35B-A3B-
 2c40d25d188dcfab1a27454baeaa716d981a113442946fb2f0b42b7be990fe30  mmproj-Qwen4-35B-A3B-BF16.gguf
 26f06fa479f5e279f9f7451e5698766f96a4bbb36f86b7bf0ed330b3a47bad6f  mmproj-Qwen4-35B-A3B-F16.gguf
 
-# Portable llama-modchip v4.1.0 Linux x86_64 Binaries, Tarball & Patch (GLIBC <= 2.30)
-8a2850eb35f2bf5204d6fcf45929f4d489d52bfac35fed33234c16add2ff8e18  patches/llama-modchip-v4.1.0.patch
-71e9a5fc868811feead5796a2385afed39d3f50485bbae258299f8e9dd8ca889  llama-server-modchip-linux-x86_64-avx512
-1fc7be19459d23e164ac3aa2f7b130d3230e75f462a5454ef21ccf9ee95e06ce  llama-server-modchip-linux-x86_64-avx2 (and llama-server-modchip-linux-x86_64)
-6f2be6cf97a70c59534d897f3a12f921f788af401ca67c3dde234b75fc2d1fd1  llama-cli-modchip-linux-x86_64-avx512
-96e377f49c2ce496dd072c2df23a8bec9799e16d0f1562f728a7f15928c8e237  llama-cli-modchip-linux-x86_64-avx2 (and llama-cli-modchip-linux-x86_64)
-4997f06245729851bbd2a3617dd943bd9616587adca853bf0e2a27cf972950af  llama-bench-modchip-linux-x86_64-avx512
-31fbc81a72a1820aad6fecd0b5e7cc0ffceb788ba443f11e5f151eba9419e40e  llama-bench-modchip-linux-x86_64-avx2
-0afafc35cb132eea0ca2a39770da97e9687ae135fc77d2afa101a486c8930970  llama-perplexity-modchip-linux-x86_64-avx512
-610579807fa0d0f4f46830bcb620a32ced3cf0d015cfaf09e7344104e274e099  llama-perplexity-modchip-linux-x86_64-avx2
-c02e8cbdc9717abf9f7a8c0f7f12d582bb915bd26d80ce9c6121df0f22afe908  llama-quantize-modchip-linux-x86_64-avx512
-d036405744354e541efa344ba682605043e205393399b9ff638e8bea64705833  llama-quantize-modchip-linux-x86_64-avx2
-514d7ae7e485c891b3298730aac9e3a9b2e43e094f75ea6293f325f7da78a216  llama-modchip-v4.1.0-linux-x86_64.tar.gz
+# Portable llama-modchip v4.2.0 Linux x86_64 Binaries, Tarball & Patch (GLIBC <= 2.30)
+9e3863eea061840b843ca96dff3b7c5a2a2fae525e72c67d0c9d97c6a2217d01  patches/llama-modchip-v4.2.0.patch
+7037c09f963a510d772704ccce9c23e3613609cac515d812478f572992c13b94  llama-server-modchip-linux-x86_64-avx512
+8aac427c55d86fd459eb3265480b330ad10ec9ecd57bca2b6cf7673ccf358900  llama-server-modchip-linux-x86_64-avx2 (and llama-server-modchip-linux-x86_64)
+c42b5a7562310e43f38bc0da49ce717bcf9ba840980ce3aa79bb66c980633f71  llama-cli-modchip-linux-x86_64-avx512
+f89d120b992baddc18b1fcd383aae3f46cdc5a82fea24b7a2c8f7888a973d8d3  llama-cli-modchip-linux-x86_64-avx2 (and llama-cli-modchip-linux-x86_64)
+01d770148d4e3d016b0539b597a84256cb31844df78d7f28b928ab79ffc74f16  llama-bench-modchip-linux-x86_64-avx512
+605f7a031d6cee32606530941aa18184ece69ad95440b03ba2ac1ed75af7b819  llama-bench-modchip-linux-x86_64-avx2
+32fcf829e7861cbbfeae9fb9ee6bf8a6e5389a00c71e8d7ad8bb7b558822ebbf  llama-perplexity-modchip-linux-x86_64-avx512
+2076fd27a27542039ee194cdc37f24d44852ba8a0dc06998831610c31e68898d  llama-perplexity-modchip-linux-x86_64-avx2
+cf8a04e07ae4ae1efcb34e2bced0bc230af06ed044022f90c2247d5338874d5a  llama-quantize-modchip-linux-x86_64-avx512
+c7a63c827a73c0b25856ede7e28cef4ef20674be54afb8dd1466d39327ef20e8  llama-quantize-modchip-linux-x86_64-avx2
+9466b8e8ba32dda908074ff8cadd52c14e046ced798d25df6f75c4105f1acb03  llama-modchip-v4.2.0-linux-x86_64.tar.gz
 ```
 
 </details>
@@ -219,8 +227,16 @@ Pure-CPU reference runs execute on a single 16-core AMD Ryzen 9 9955HX with 64 M
 </p>
 
 <details>
-<summary><b>2. Reconciled Benchmark Tables (`RouteCrack 2.0`, `v4.0.0` to `v4.1.0` DDR5 Elimination, `Qwen4` &amp; `Inkling-2-Mini`)</b></summary>
+<summary><b>2. Reconciled Benchmark Tables (`v4.2.0` 763B CPU MoE Cache, `RouteCrack 2.0`, `v4.0.0` to `v4.1.0` DDR5 Elimination, `Qwen4` &amp; `Inkling-2-Mini`)</b></summary>
 <br/>
+
+#### 0. `v4.2.0` 0-GPU CPU-RAM MoE Cache on `DeepSeek-V4.1-Flash-1214` (`763.2B`, `213.45 GiB` on disk, `16C Zen 5`, `0 GPU`, `0 B` Swap, [`JSON`](benchmarks/results/dsv41_763b_cpu_moe_cache_v42.json))
+
+| Configuration (`classlru` + `O_DIRECT`) | Cache Cap | Peak `VmHWM` | Warm `T3` Decode | `3s` Peak | Hit Rate (`3t` / `5t`) | `3-Turn` NVMe Read & Parity |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| Plain `N=1` Baseline (`no spec`) | `56,000 MiB` | `72.96 GiB` | `5.60 tok/s` | `5.76 tok/s` | `92.90%` | `1.5s` boot, `2.45 tok/s` cold `T1`, `10.08` pp |
+| **`v4.2.0` `RouteCrack 2.0` + `SF1Bit` (`0 MiB` drafter)** | **`56,000 MiB`** | **`61.57 GiB`** (`60.32` 3t) | **`5.87 tok/s`** | **`6.88 tok/s`** | **`94.30%` / `95.51%`** | **`69.04 GiB`** (`-27.1%` vs DSpark), `2.52s` boot, `10.18` pp |
+| **`v4.2.0` `DSpark` + target `SF1Bit`** | **`46,000 MiB`** | **`59.08 GiB`** (`58.98` pp) | **`6.44 tok/s`** | **`8.16 tok/s`** | **`92.51%`** | `94.67 GiB` read, `54.0%` accept, **`3/3` bit-exact `SHA-256`** |
 
 #### A. `RouteCrack 2.0` (`v3.1.1`) 4-Workload Head-to-Head (`16C Zen 5`, `0 GPU`, `T=0`, [`benchmarks/results/`](benchmarks/results/))
 
@@ -263,10 +279,10 @@ On `16` Zen 5 cores (`RC_TABLES_DIR=/nonexistent`, `--repack` ON): `Qwen3.8 MaxQ
 <a id="what-is-new"></a>
 ## What Is New
 
-### Unreleased on `main`
-- **Multi-Node CPU/Hybrid Cluster (`./modchip cluster`, PR #84):** Pools RAM over Gigabit Ethernet or SSH tunnels using [`patches/modchip-rpc-cluster.patch`](patches/modchip-rpc-cluster.patch) and [`scripts/modchip_cluster.py`](scripts/modchip_cluster.py) with anchored coordinator LM-head pinning, mutual HMAC-SHA256 admission auth, and remote `GGML_OP_CUSTOM` blocking ([guide](docs/MULTI_NODE_CLUSTER.md)).
-- **`SF1Bit` EOS/EOG Token Pinning ([`patches/modchip-sf1bit-eos-pin.patch`](patches/modchip-sf1bit-eos-pin.patch)):** Pins EOS, EOT, `tok_eom()`, EOG, and control tokens into Stage-2 scoring, covered by 3-ISA ASan+UBSan tests and wired into every platform build script and `flake.nix`.
-- **Model, Security & Preflight Updates:** Adds `Nemotron-3.5-Super-VL-120B` support, Dual Xeon E5-2690 v4 `#74` leaderboard numbers, `/dev/shm` `os.lstat` and `O_NOFOLLOW` gateway hardening, fail-closed startup and `git` installer checks, and cleaned documentation.
+### `v4.2.0` (`llama.cpp @ 0e66caddc` / `b13449`)
+- **0-GPU CPU-RAM MoE Cache (`--moe-cache-cpu-mib`, `O_DIRECT`, `classlru`):** Runs disk-backed frontier MoE models much larger than host RAM inside a bounded 2 MiB-aligned anonymous slot bank (`MADV_HUGEPAGE`, `O_DIRECT` avoiding page-cache double buffering, `classlru` default eviction with `tinylfu`/`lru` overrides, prefill bypass with per-layer `MADV_DONTNEED` page release, and selective dense `CPU_REPACK` via `no_moe_repack`). On `DeepSeek-V4.1-Flash-1214` (`763.2B`, `213.45 GiB` on disk), runs inside `< 64 GiB` RAM (`59.08` to `61.57 GiB` `VmHWM`, `0 B` swap) at **`5.87 tok/s`** warm (`6.88` peak, `95.51%` hit rate, `-27.1%` NVMe I/O) with zero-RAM `RouteCrack 2.0`, and up to **`6.44 tok/s`** warm (**`8.16 tok/s`** 3s peak, `3/3` bit-exact `SHA-256` parity) with `DSpark + target SF1Bit`.
+- **Natively Baked `SF1Bit` EOS/EOM Pinning, `96 MiB` Auto-OCB & Exact `DFlash`/`DSpark` Draft Head:** Merges Stage-2 pinning of `token_eos()`, `token_eot()`, `token_eom()`, `is_eog()`, and control tokens directly into [`patches/llama-modchip-v4.2.0.patch`](patches/llama-modchip-v4.2.0.patch) (no separate additive patch needed), raises the auto-OCB threshold to `96 MiB` so sub-96 MiB sign tables stay full-width without OCB approximation, and bypasses SF1Bit screening on masked-diffusion `DFlash`/`DSpark` draft heads while accelerating the target LM head.
+- **Rebased Upstream `b13449` + Multi-Node RPC Cluster & Full `v4.1.1` Security Parity:** Rebases onto `ggml-org/llama.cpp @ 0e66caddc` (`b13449`, preserving `GGML_TYPE_PTQ1_0 = 143` alongside zero-collision `44`/`45`, `165/165` `test-llama-archs` PASS, `GLIBC <= 2.30`), ships the rebased multi-node RPC cluster patch ([`patches/modchip-rpc-cluster.patch`](patches/modchip-rpc-cluster.patch), `./modchip cluster`, [guide](docs/MULTI_NODE_CLUSTER.md)), and carries forward all `v4.1.1` gateway, launcher, and installer security hardening.
 
 ### `v4.1.1` (`c95c3a6d`, PRs #77 to #83)
 - Enforces fail-closed non-loopback SSE gateway API keys, sanitizes GGUF metadata and generated launchers, pins the curl installer to commit SHAs, adds a CI check for `trust_remote_code=False`, guards `flake.lock`, and publishes `SECURITY.md` and `CONTRIBUTING.md`.
@@ -295,7 +311,7 @@ Microarchitectural tuning flags are documented in **[`docs/HARDWARE_OPTIMIZATION
 | **Apple Silicon (`M1 to M5`)** | `M5 Max`, `M4 Max/Pro`, `M3 Max`, `M1 Max` | Metal + NEON `SDOT` (`249.76` / `236.30 tok/s` `RC2` M4 Max `Nemotron`; `27.0` legacy `Fractal` M5 Max) | [`apple-silicon/README.md`](apple-silicon/README.md) |
 | **ARM64 Cloud & Fedora Mini-PC** | `Graviton3 m7g.2xl`, `Ryzen 7 8745HS` (`GEEKOM A8`) | ARMv8.4-A `SDOT` (`44.97 tok/s`), Fedora CPU/Vulkan launcher | [`fedora/README.md`](fedora/README.md) |
 
-Readiness check (2s, zero model download): `curl -sL https://raw.githubusercontent.com/synchopate/llama-modchip/main/scripts/check_cpu_readiness.py | python3`
+Readiness check (2s, zero model download): `curl -sL https://raw.githubusercontent.com/synchopate/llama-modchip/v4.2.0/scripts/check_cpu_readiness.py | python3`
 
 ---
 
@@ -305,6 +321,7 @@ Run **`./modchip bench`** (or **`windows\BENCHMARK_PC.bat`**) and **[Submit Your
 
 | Hardware Platform (`CPU / SoC / Hybrid`) | Cores / Cache | Memory | Prefill (`tok/s`) | Decode Base | Decode Speculative | Contributor |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`DeepSeek-V4.1-Flash-1214` (`763.2B`, `v4.2.0`)** | `16C` (`AVX-512`) | `59.08` to `61.57 GiB` (`0 B` swap, NVMe `O_DIRECT`) | **`10.00 to 10.18`** (`653p`) | **`5.60 tok/s`** (`N=1`) | **`5.87 RC2 / 6.44 DSpark`** (`8.16` peak) | `@synchopate` |
 | **Threadripper PRO 5955WX (`Qwen3.8 176.5B`)** | `16C/32T` (`AVX2`) | `126 GB` 8-Ch DDR4 (`0 GPU`) | **`67.64`** (`-t 15`) | **`21.88 tok/s`** | **`24.33 tok/s`** (`82.2%` `RC2`) | `@jbeckman1974` ([#75](https://github.com/synchopate/llama-modchip/issues/75)) |
 | **Dual Xeon E5-2690 v4 (`Qwen3.8 176.5B`)** | `28C/56T` (`AVX2`, `-t 27`) | `126 GB` DDR4 (`46.66 GiB` RSS) | **`43.68`** (`-t 27`) | **`9.57 tok/s`** (`2432 ms`) | **`11.16 tok/s`** (`79.7%` `RC2`) | `@clarkshaeffer` ([#74](https://github.com/synchopate/llama-modchip/issues/74)) |
 | **`Qwen3.8-MaxQ-64GB` on Zen 5 (`v3.1.1`)** | `16C` (`AVX-512`) | `60 GiB` cold cg (`48.35 GiB`, `pgsteal=0`) | **`72.0 to 100.1`** | **`8.78 ± 0.02 tok/s`** (`N=1`) | **`15.64 ± 0.05 agg / 22.00 W1`** (`15.34 / 21.38` uncapped) | `@synchopate` |
@@ -332,12 +349,11 @@ Run **`./modchip bench`** (or **`windows\BENCHMARK_PC.bat`**) and **[Submit Your
 llama-modchip/
 ├── modchip                                    # Unified CLI (setup | download-bin | cluster | start | chat | bench | eval | web | claude)
 ├── install.sh                                 # Zero-to-Running Installer (pinned HF SHAs, git integrity check)
-├── release_manifest.json                      # Canonical Manifest (v4.1.0 artifacts, ABI 41..45, benchmark links)
+├── release_manifest.json                      # Canonical Manifest (v4.2.0 artifacts, ABI 41..45 & 143, benchmark links)
 ├── patches/
-│   ├── llama-modchip-v4.1.0.patch             # Unified v4.1.0 engine patch onto llama.cpp @ 017c3a785 (b12981)
-│   ├── modchip-sf1bit-eos-pin.patch           # Additive Stage-2 EOG/EOS/EOM pin for --sf1bit-lmhead (applied in source builds)
-│   ├── modchip-rpc-cluster.patch              # Additive hardened multi-node RPC patch (GGML_RPC=ON, main)
-│   └── archive/                               # Archived v3.0 to v4.0.1 patches
+│   ├── llama-modchip-v4.2.0.patch             # Unified v4.2.0 engine patch onto llama.cpp @ 0e66caddc (b13449)
+│   ├── modchip-rpc-cluster.patch              # Additive hardened multi-node RPC patch (GGML_RPC=ON, rebased on b13449)
+│   └── archive/                               # Archived v3.0 to v4.1.0 & superseded additive patches
 ├── scripts/                                   # Builders, preflight checks, GGUF profiler, modchip_cluster.py, chat & readiness
 ├── speculative/                               # RouteCrack 2.0, L1 Micro-Arbiter, HARP Radix, & 3-ISA ASan/UBSan tests
 ├── gateway/sse_gateway.py                     # Fail-closed SSE Proxy + HARP-Cache + Dark-Mode Web HUD (:8787)
@@ -348,7 +364,7 @@ llama-modchip/
 └── docs/                                      # BENCHMARK_METHODOLOGY.md, MULTI_NODE_CLUSTER.md, model & hardware guides
 ```
 
-Build from source (applies `llama-modchip-v4.1.0.patch`, `modchip-sf1bit-eos-pin.patch`, and when `GGML_RPC=ON`, `modchip-rpc-cluster.patch`):
+Build from source (applies `llama-modchip-v4.2.0.patch`, and when `GGML_RPC=ON`, `modchip-rpc-cluster.patch`):
 ```bash
 ./scripts/build_zen5_llama.sh ./workspace/llama.cpp
 ```

@@ -2,7 +2,7 @@
 # nemotron.sh — Nemotron 3.5 Lightning 30B-A3B with the llama.cpp web chat on Fedora.
 #
 # Target: GEEKOM A8, AMD Ryzen 7 8745HS (8 Zen 4 cores with AVX-512, Radeon 780M iGPU), 64 GB DDR5.
-# Builds llama.cpp @ 017c3a7 (b12981) + patches/llama-modchip-v4.1.0.patch (Qwen4-35B-A3B + SealKV + RouteCrack 2.0 + Quantized Split-KV + HARP-Cache v2 + zero-collision
+# Builds llama.cpp @ 0e66caddc (b13449) + patches/llama-modchip-v4.2.0.patch (0-GPU CPU-RAM MoE Cache + Qwen4-35B-A3B + SealKV + RouteCrack 2.0 + Quantized Split-KV + HARP-Cache v2 + zero-collision
 # types 44/45) and runs NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q4_0 (or MaxQ-16GB / VQ3-64) with SPEC=routecrack2.
 #
 # Usage:
@@ -29,11 +29,10 @@
 # Extra arguments after "run" go to llama-server unchanged.
 set -euo pipefail
 
-LLAMA_TAG="b12981"
-LLAMA_COMMIT="017c3a785bf2118947b3593f5f7696d4225f0306"
+LLAMA_TAG="b13449"
+LLAMA_COMMIT="0e66caddc718cfabf35b7c04c4097a8cfa26eb4e"
 SCRIPT_DIR_FEDORA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PATCH_V33="${SCRIPT_DIR_FEDORA}/../patches/llama-modchip-v4.1.0.patch"
-PATCH_EOS_PIN="${SCRIPT_DIR_FEDORA}/../patches/modchip-sf1bit-eos-pin.patch"
+PATCH_V42="${SCRIPT_DIR_FEDORA}/../patches/llama-modchip-v4.2.0.patch"
 MODEL_REPO="ggml-org/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF"
 MODEL_REV="8cd082170ed313484be1cf44f256a5caa2cfdad3"
 MODEL_FILE="NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q4_0.gguf"
@@ -92,7 +91,7 @@ install_packages() {
 build_llama() {
     if [[ ! -d "$LLAMA_DIR/.git" ]]; then
         mkdir -p "$NEMOTRON_HOME"
-        # Shallow fetch of exact pinned commit 017c3a7 (build 12981).
+        # Shallow fetch of exact pinned commit 0e66caddc (build 13449).
         git init "$LLAMA_DIR"
         git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
         git -C "$LLAMA_DIR" fetch --depth=1 origin "$LLAMA_COMMIT"
@@ -107,20 +106,10 @@ build_llama() {
         log "llama.cpp $LLAMA_TAG is already built"
         return
     fi
-    if [[ -f "$PATCH_V33" ]]; then
-        if git -C "$LLAMA_DIR" apply --check "$PATCH_V33" 2>/dev/null; then
-            log "applying llama-modchip-v4.1.0.patch (Qwen4 + SealKV + RouteCrack 2.0 + Split-KV + HARP-Cache v2)"
-            git -C "$LLAMA_DIR" apply "$PATCH_V33"
-        fi
-    fi
-    if [[ -f "$PATCH_EOS_PIN" ]]; then
-        if git -C "$LLAMA_DIR" apply --reverse --check "$PATCH_EOS_PIN" 2>/dev/null; then
-            log "modchip-sf1bit-eos-pin.patch already applied"
-        elif git -C "$LLAMA_DIR" apply --check "$PATCH_EOS_PIN"; then
-            log "applying modchip-sf1bit-eos-pin.patch (SF1Bit EOS/special-token Stage-2 pinning)"
-            git -C "$LLAMA_DIR" apply "$PATCH_EOS_PIN"
-        else
-            die "failed to apply $PATCH_EOS_PIN onto $LLAMA_DIR"
+    if [[ -f "$PATCH_V42" ]]; then
+        if git -C "$LLAMA_DIR" apply --check "$PATCH_V42" 2>/dev/null; then
+            log "applying llama-modchip-v4.2.0.patch (CPU-RAM MoE Cache + Qwen4 + SealKV + RouteCrack 2.0 + Split-KV + HARP-Cache v2)"
+            git -C "$LLAMA_DIR" apply "$PATCH_V42"
         fi
     fi
     # The build downloads the web UI for its build number from Hugging Face. Set the version explicitly,
@@ -129,7 +118,7 @@ build_llama() {
     log "building llama.cpp $LLAMA_TAG (CPU native + Vulkan). This takes approximately 5-15 minutes."
     cmake -S "$LLAMA_DIR" -B "$LLAMA_DIR/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
-        -DLLAMA_BUILD_NUMBER=12981 \
+        -DLLAMA_BUILD_NUMBER=13449 \
         -DGGML_NATIVE=ON \
         -DGGML_VULKAN=ON \
         -DLLAMA_BUILD_TESTS=OFF \
