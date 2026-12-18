@@ -674,6 +674,22 @@ def check_syntax_and_tests(run_cpp: bool, g: GateResult) -> None:
                         run_h = run_cmd([str(harp_bin)])
                         if run_h.returncode != 0:
                             g.fail(f"test_harp_radix failed (rc={run_h.returncode}):\n{run_h.stdout}\n{run_h.stderr}")
+                sf1bit_test = REPO_ROOT / "speculative/cpp/test_sf1bit_pin.cpp"
+                if sf1bit_test.exists():
+                    for label, extra_flags in isa_profiles:
+                        sf_bin = Path(td) / f"test_sf1bit_pin_{label}"
+                        comp_s = run_cmd([
+                            "g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
+                            *extra_flags,
+                            "-fsanitize=address,undefined",
+                            str(sf1bit_test), "-o", str(sf_bin),
+                        ])
+                        if comp_s.returncode != 0:
+                            g.fail(f"C++ compile failed (test_sf1bit_pin {label}):\n{comp_s.stderr.strip()}")
+                            continue
+                        run_s = run_cmd([str(sf_bin)])
+                        if run_s.returncode != 0:
+                            g.fail(f"test_sf1bit_pin ({label}) failed (rc={run_s.returncode}):\n{run_s.stdout}\n{run_s.stderr}")
 
 
 # ---------------------------------------------------------------------------
